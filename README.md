@@ -1,5 +1,7 @@
 # Mi despensa
 
+Dirección: https://despensa-casa.github.io/
+
 Prueba pequeña de la app del almacén de casa: web instalable, sin framework ni compilación, con los datos en una hoja privada de Google.
 
 **Este repositorio es público.** Nada de datos reales, nombres, correos ni claves. Los ejemplos de las pruebas son inventados.
