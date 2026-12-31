@@ -203,3 +203,4 @@ a.btn{text-decoration:none}
 #torch{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));right:16px;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 18px 0 14px;border-radius:24px;background:#0b1118b3;color:#fff;font-weight:620;z-index:1}#torch[aria-pressed=true]{background:#ffd95e;color:#2b2200}#torch .i{width:20px;height:20px}
 .legal{max-width:640px;margin:auto;padding:24px 18px;overflow-y:auto;height:100%}.legal p{margin-top:14px}
 @media(min-width:1000px){#sync:not(:empty){margin:0 34px 6px}}
+.tabla-foto{display:block;width:100%;max-height:42vh;object-fit:contain;border-radius:14px;background:#fff;margin:4px 0 12px}

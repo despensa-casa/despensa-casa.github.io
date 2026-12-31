@@ -11,6 +11,7 @@ import { V, TABS, ui } from "./vistas.js";
 import { nav, cur, val, n, money, open, back, closeAll, show, reset, live, fields, hungry, search as feeding, pickList, preview, outUnits, suggestions, whenPlaced } from "./hojas.js";
 import { ic } from "./iconos.js";
 import * as cam from "./lectores.js";
+import { readTable } from "./tabla.js";
 
 /* milisegundos entre consultas seguidas a Open Food Facts */
 const PACE = 4200;
@@ -191,9 +192,17 @@ const A = {
   scanClose
 };
 
+const nutBad = n => n.fat + n.carb + n.prot > 100 ? "Grasas, hidratos y proteínas no pueden sumar más de 100 g por cada 100." : n.kcal > 900 ? "La energía no puede pasar de 900 kcal por cada 100 g. Mira si has puesto kJ." : "";
 /* tras gastar o meter: si se está escaneando se vuelve a la cámara; si no, la ficha queda al día */
 const after = () => $("#scan").hidden ? reset() : closeAll();
 const F = {
+  table() {
+    const a = cur().a, nut = Object.fromEntries(["kcal", "fat", "carb", "prot"].map(k => [k, money("ta-" + k)]));
+    if (Object.values(nut).every(v => v === null)) return toast("Escribe al menos un número.");
+    if (nutBad(nut)) return toast(nutBad(nut));
+    if (!a.form) { write("update", "products", a.id, { nut }); back(); return toast("Nutrición guardada"); }
+    nav.stack.pop(); const e = cur(); e.f = { ...e.f, ...Object.fromEntries(Object.entries(nut).map(([k, v]) => ["pf-" + k, v ?? ""])) }; show(); $("#pf-d3").open = true; $("#pf-d3").scrollIntoView({ block: "center" }); toast("Puestos. Guarda la ficha para conservarlos.");
+  },
   async invite() { const email = val("in-email"), b = $("#sheetbody form .btn"); if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Escribe el correo entero."); b.disabled = true; const bad = await sesion.invite(email); if (bad) { b.disabled = false; return toast(bad); } if (cur()?.n === "invite") { nav.stack.pop(); open("invite", { done: email }); } },
   prodForm() {
     const a = cur().a, o = { name: val("pf-name"), category: val("pf-cat") || null, envase: val("pf-envase") || null, place: val("pf-place") || null, min: n("pf-min") || null, codes: [...new Set(val("pf-codes").split(/[,;\s]+/).map(digits).filter(Boolean))], notes: val("pf-notes"),
@@ -201,8 +210,7 @@ const F = {
       prep: val("pf-prep"), prepMin: n("pf-time") || null, water: n("pf-water") || null, nut: { kcal: money("pf-kcal"), fat: money("pf-fat"), carb: money("pf-carb"), prot: money("pf-prot") } };
     if (!o.name) return toast("Escribe el nombre del producto.");
     if (o.target && o.min && o.target < o.min) return toast("La cantidad objetivo no puede ser menor que el mínimo.");
-    if (o.nut.fat + o.nut.carb + o.nut.prot > 100) return toast("Grasas, hidratos y proteínas no pueden sumar más de 100 g por cada 100.");
-    if (o.nut.kcal > 900) return toast("La energía no puede pasar de 900 kcal por cada 100 g. Mira si has puesto kJ.");
+    if (nutBad(o.nut)) return toast(nutBad(o.nut));
     const x = !a.id && a.code && o.codes.includes(a.code) && OFF.hint(a.code); if (x?.img) Object.assign(o, { photo: x.img, off: a.code });
     if (a.id) { write("update", "products", a.id, o); back(); toast("Cambios guardados"); }
     else { const id = uid(); write("set", "products", id, o); created(id); }
@@ -352,6 +360,13 @@ addEventListener("change", async e => {
   if (t.id === "restore" && f) {
     t.value = ""; let b; try { b = JSON.parse(await f.text()); } catch { }
     const bad = checkBackup(b); bad ? toast(bad) : open("restore", { data: b });
+  }
+  if (t.id === "tabla" && f) {
+    const { again, id, form } = t.dataset; t.value = "";
+    if (again) { cur().a.read = null; cur().f = null; } else { cur().f = fields(); nav.stack.push({ n: "table", a: { id, form: !!form } }); }
+    const e = cur(); show();
+    try { e.a.read = await readTable(f); if (cur() === e) show(); }
+    catch (x) { console.warn(x); if (cur() === e) { back(); toast(navigator.onLine ? "No se ha podido leer esa foto." : "Para leer la primera foto hace falta conexión."); } }
   }
   if (t.id === "photo" && f) {
     const id = t.dataset.id; t.value = "";

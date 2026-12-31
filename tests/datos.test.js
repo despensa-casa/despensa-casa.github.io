@@ -81,3 +81,16 @@ test('Open Food Facts', async () => {
   assert.equal((await lookup('4000000000044', { fetch: async () => reply(200, { product: { product_name: 'a', image_front_small_url: 'https://otra.example/x.jpg' } }) })).img, '');
 });
 test('la lista de sw.js está completa y su versión al día', () => { for (const f of readdirSync(new URL('../src', import.meta.url))) assert.ok(files.includes('src/' + f), f); assert.equal(current, expected()); });
+test('leer la tabla de nutrición de las líneas de una foto', async () => {
+  const { nutrition } = await import('../src/nutricion.js'), read = (...lines) => { const { sure, ...x } = nutrition([lines]); return x; };
+  const right = { kcal: 250, fat: 10, carb: 30, prot: 10, ok: true };
+  assert.deepEqual(read('Brennwert 1046 kJ / 250 kcal', 'Fett 10 g', 'davon gesättigte Fettsäuren 4 g', 'Kohlenhydrate 30 g', 'davon Zucker 5 g', 'Eiweiß 10 g', 'Salz 1 g'), right);
+  /* con columna por ración se queda la de 100 g */
+  assert.deepEqual(read('Brennwert 1046 kJ / 250 kcal 523 kJ / 125 kcal', 'Fett 10 g 5 g', 'Kohlenhydrate 30 g 15 g', 'Eiweiß 10 g 5 g'), right);
+  /* la «g» leída como 9: acierta, pero si duda no dice que cuadra */
+  assert.deepEqual(read('Brennwert 1046 kJ / 250 kcal', 'Fett 109', 'Kohlenhydrate 309', 'Eiweiß 109'), { ...right, ok: false });
+  assert.equal(read('Brennwert 1674 kJ / 400 kcal', 'Fett 33,8 g', 'Kohlenhydrate 09', 'Eiweiß 24 g').carb, 0);
+  assert.equal(read('Brennwert 1674 kJ / 400 kcal', 'Fett 33,8 g', 'Kohlenhydrate 09 g', 'Eiweiß 24 g').ok, false);
+  assert.equal(read('Brennwert 1046 kJ / 250 kcal', 'Fett 10 g', 'Kohlenhydrate 75 g', 'Eiweiß 10 g').ok, false);
+  assert.deepEqual(read('Zutaten: Wasser, Salz'), { kcal: null, fat: null, carb: null, prot: null, ok: false });
+});

@@ -18,6 +18,7 @@ App del almacén de casa: web instalable, sin framework ni compilación, con los
 | `src/hoja.js`, `src/api.js` | Google Sheets y Drive |
 | `src/sesion.js`, `src/google.js` | Entrar, abrir la hoja, invitar y mantenerla al día |
 | `src/copia.js` | Copia en el móvil, para abrir sin conexión |
+| `src/tabla.js`, `src/nutricion.js` | Leer la tabla nutricional de una foto, en el propio móvil |
 | `src/openfood.js`, `src/lectores.js` | Open Food Facts, y cámara con luz |
 
 ## La hoja
@@ -44,4 +45,4 @@ App del almacén de casa: web instalable, sin framework ni compilación, con los
 
 ## Terceros
 
-Letra Baloo 2 (SIL OFL 1.1) y @zxing/library 0.21.3 (MIT), con sus licencias al lado. Datos y fotos de Open Food Facts (ODbL, CC BY-SA).
+Letra Baloo 2 (SIL OFL 1.1) @zxing/library 0.21.3 (MIT) y tesseract.js 7.0.0 (Apache 2.0) con sus datos de alemán, con sus licencias al lado. Datos y fotos de Open Food Facts (ODbL, CC BY-SA).
