@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; font-src 'self'; img-src 'self' data: blob: https://images.openfoodfacts.org https://*.gstatic.com https://*.googleusercontent.com; media-src blob:; connect-src 'self' https://accounts.google.com https://apis.google.com https://www.googleapis.com https://sheets.googleapis.com https://world.openfoodfacts.org; frame-src https://accounts.google.com https://docs.google.com https://drive.google.com https://content.googleapis.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Mi despensa</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="description" content="Almacén de casa">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#dff3f0"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f2224">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app"><p class="wait">Abriendo…</p></div>
+<section id="scan" hidden aria-label="Escáner">
+  <div class="cam"><video id="video" playsinline muted></video><i></i><p id="scanmsg" role="status"></p></div>
+  <div class="panel">
+    <label class="btn line">Hacer foto del código<input id="scan-photo" type="file" accept="image/*" capture="environment"></label>
+    <form id="scan-manual"><input id="scan-code" inputmode="numeric" autocomplete="off" placeholder="Escribir el número" aria-label="Número del código de barras"><button class="btn">Buscar</button></form>
+    <button class="btn plain" data-a="closeScan">Cerrar escáner</button>
+  </div>
+</section>
+<dialog id="sheet"><div id="body"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
