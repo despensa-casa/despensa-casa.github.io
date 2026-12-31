@@ -8,10 +8,12 @@ import { gap, suggested, refill, short, alerts, hide, ALERTS } from "./reservas.
 import { inList, want, itemName, missing, record, itemsOf } from "./compras.js";
 import { cfg, KIND, kindOf, contentOf, catName, amount } from "./catalogo.js";
 import { V, TABS, ui } from "./vistas.js";
-import { nav, cur, val, n, money, open, back, closeAll, show, reset, live, fields, pickList, preview, outUnits, suggestions, whenPlaced } from "./hojas.js";
+import { nav, cur, val, n, money, open, back, closeAll, show, reset, live, fields, hungry, search as feeding, pickList, preview, outUnits, suggestions, whenPlaced } from "./hojas.js";
 import { ic } from "./iconos.js";
 import * as cam from "./lectores.js";
 
+/* milisegundos entre consultas seguidas a Open Food Facts */
+const PACE = 4200;
 const name = pid => shown(get("products", pid)?.name);
 
 /* ---------- pintar ---------- */
@@ -134,6 +136,26 @@ const A = {
   },
   takeOff: d => { const x = OFF.hint(d.code); if (!x || cam.find(d.code, all("products")).length) return back(); const id = uid(); write("set", "products", id, { ...OFF.fields(x), ...(x.img ? { photo: x.img, off: d.code } : {}), codes: [d.code], place: null, min: null, notes: "" }); created(id); },
   fillOff: async d => { toast("Preguntando a Open Food Facts…"); try { toast(await fill(d.id) ? "Añadido lo que faltaba" : "Open Food Facts no tiene nada nuevo de este producto."); } catch (e) { toast(e.message); } },
+  feed: async () => {
+    if (feeding.on) return; const P = hungry(), wait = ms => new Promise(r => setTimeout(r, ms)); let busy = 0;
+    Object.assign(feeding, { on: true, done: 0, total: P.length, found: 0, wait: false, said: "" }); paint();
+    try {
+      /* una consulta cada algo más de 4 segundos; al cerrar la pantalla se para */
+      for (const { id } of P) {
+        for (const c of get("products", id)?.codes || []) {
+          for (; ;) {
+            if (!feeding.on || cur()?.n !== "nutrition") return;
+            const asked = OFF.hint(c) === undefined;
+            try { const x = await OFF.lookup(c), p = get("products", id); busy = 0; if (x && p) { const o = OFF.gaps(p, x, c); if (Object.keys(o).length) write("update", "products", id, o); if (o.nut) feeding.found++; } if (asked) await wait(PACE); break; }
+            catch (e) { if (!e.status || ++busy > 2) { feeding.said = `${e.message} Lo encontrado está guardado; puedes seguir luego.`; return; } feeding.wait = true; paint(); await wait(PACE * 15); feeding.wait = false; }
+          }
+          if (Object.values(get("products", id)?.nut || {}).some(v => v != null)) break;
+        }
+        feeding.done++; paint();
+      }
+    } finally { const n = many(feeding.found, "producto", "productos"); feeding.said ||= feeding.done < feeding.total ? `Parado. Nutrición añadida en ${n}.` : feeding.found ? `Terminado. Nutrición añadida en ${n}.` : "Terminado. Open Food Facts no tiene la nutrición de estos productos."; feeding.on = false; paint(); }
+  },
+  feedStop: () => { feeding.on = false; paint(); },
   which: d => { nav.stack.pop(); known(d.id); },
   again: d => { const L = itemsOf(get("purchases", d.id)).filter(i => get("products", i.product)); L.forEach(i => want(i.product, i.units)); closeAll(); toast(many(L.length, "producto", "productos") + " en la lista"); },
   delPurchase: d => { const o = get("purchases", d.id); write("delete", "purchases", d.id); back(); toast("Compra borrada", () => { write("set", "purchases", d.id, o); }); },

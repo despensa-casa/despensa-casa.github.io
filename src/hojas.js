@@ -73,7 +73,7 @@ ${bad.map(t => `<p class="msg o">${ic("aviso")}${h(t[0].toUpperCase() + t.slice(
 ${pr.length ? `<h2>Precio por unidad</h2>${pr.slice(0, 4).map(x => `<div class="fila"><span class="t">${h(x.store || "Sin tienda")}<small>${h(date(x.date))}${c ? `, ${eur(x.unit / c.n * (c.base === "ud" ? 1 : 1000))} por ${{ g: "kilo", ml: "litro", ud: "pieza" }[c.base]}` : ""}</small></span><b>${eur(x.unit)}</b></div>`).join("")}` : ""}
 <h2>Historial ${H.length > 3 ? `<button data-a="open" data-n="history" data-id="${h(a.id)}">Ver todo</button>` : ""}</h2>${H.slice(0, 3).map(m => moveRow(m, undoBtn(m))).join("") || `<p class="note">Todavía no hay movimientos.</p>`}
 <h2>Ficha <button data-a="open" data-n="prodForm" data-id="${h(a.id)}">Editar</button></h2>${ficha(p, s, used)}
-${photoUrl(p) ? `<img class="foto" src="${h(photoUrl(p, true))}" alt="">${p.off ? `<p class="note credito">Foto de Open Food Facts (CC BY-SA)</p>` : ""}` : ""}<div class="two">${!p.photo && p.codes?.length ? `<button class="btn line" data-a="fillOff" data-id="${h(a.id)}">Buscar foto y datos</button>` : ""}<label class="btn line">${p.photo ? "Cambiar foto" : "Poner foto"}<input type="file" id="photo" accept="image/*" data-id="${h(a.id)}"></label><button class="btn bad" data-a="open" data-n="delProd" data-id="${h(a.id)}">Borrar producto</button></div>`;
+${photoUrl(p) ? `<img class="foto" src="${h(photoUrl(p, true))}" alt="">${p.off ? `<p class="note credito">Foto de Open Food Facts (CC BY-SA)</p>` : ""}` : ""}<div class="two">${p.codes?.length && (!p.photo || !fed(p)) ? `<button class="btn line" data-a="fillOff" data-id="${h(a.id)}">${!p.photo ? "Buscar foto y datos" : "Buscar nutrición"}</button>` : ""}<label class="btn line">${p.photo ? "Cambiar foto" : "Poner foto"}<input type="file" id="photo" accept="image/*" data-id="${h(a.id)}"></label><button class="btn bad" data-a="open" data-n="delProd" data-id="${h(a.id)}">Borrar producto</button></div>`;
   },
   prodForm(a) {
     const found = !a.id && a.code && hint(a.code), p = a.id ? get("products", a.id) : { name: a.name || "", ...(found ? offFields(found) : {}), codes: a.code ? [a.code] : [], place: ui.view === "sitios" && ui.where !== "-" ? ui.where : "" }; if (!p) return null;
@@ -151,7 +151,7 @@ ${miss.length && !m.cooked ? `<button class="btn line top" data-a="buyMeal" data
   },
   settings() {
     const link = (i, t, sub, attrs) => `<button class="fila" ${attrs}><span class="ico">${ic(i)}</span><span class="t">${t}<small>${sub}</small></span>${ic("der")}</button>`;
-    return head("Ajustes") + link("gente", "Invitar a la familia", "Dar acceso a otra cuenta de Google", 'data-a="open" data-n="invite"') + link("estante", "Sitios", many(all("places").length, "sitio", "sitios"), 'data-a="open" data-n="groups" data-c="places"') + link("caja", "Categorías", many(all("categories").length, "categoría", "categorías"), 'data-a="open" data-n="groups" data-c="categories"') + link("reserva", "Reservas", "Mínimos y objetivos, de golpe", 'data-a="open" data-n="reserves"') + link("campana", "Avisos y umbrales", "Cuándo avisar, presupuesto y próxima compra", 'data-a="open" data-n="config"') + link("ok", "Completar fichas", "Contenido, tipo de fecha y conservación, de golpe", 'data-a="open" data-n="fill"') + link("historial", "Historial", "Entradas, gastos, traslados y correcciones", 'data-a="open" data-n="history"')
+    return head("Ajustes") + link("gente", "Invitar a la familia", "Dar acceso a otra cuenta de Google", 'data-a="open" data-n="invite"') + link("estante", "Sitios", many(all("places").length, "sitio", "sitios"), 'data-a="open" data-n="groups" data-c="places"') + link("caja", "Categorías", many(all("categories").length, "categoría", "categorías"), 'data-a="open" data-n="groups" data-c="categories"') + link("reserva", "Reservas", "Mínimos y objetivos, de golpe", 'data-a="open" data-n="reserves"') + link("campana", "Avisos y umbrales", "Cuándo avisar, presupuesto y próxima compra", 'data-a="open" data-n="config"') + link("ok", "Completar fichas", "Contenido, tipo de fecha y conservación, de golpe", 'data-a="open" data-n="fill"') + link("fruta", "Buscar nutrición", `Falta en ${many(all("products").filter(p => !fed(p)).length, "producto", "productos")}`, 'data-a="open" data-n="nutrition"') + link("historial", "Historial", "Entradas, gastos, traslados y correcciones", 'data-a="open" data-n="history"')
       + `<h2>Copia de seguridad</h2>` + `<p>Un archivo con todo: productos, lotes, listas, compras, comidas e historial, con las fotos que hayas hecho.</p><button class="btn top" data-a="backup">Descargar copia completa</button><button class="btn line top" data-a="csv">Descargar tabla para Excel</button>`
       + `<label class="btn plain top">Restaurar una copia<input type="file" id="restore"></label>`
       + `<h2>Tu cuenta</h2><p>${h(current().user.email)}</p>${current().damaged ? `<p class="msg o">${ic("aviso")}Hay ${many(current().damaged, "fila cambiada", "filas cambiadas")} a mano en la hoja que no se entienden.</p>` : ""}<a class="btn line top" href="${h(sheetUrl(current().hoja.id))}" target="_blank" rel="noopener">Abrir la hoja de Google</a><button class="btn bad top" data-a="open" data-n="leave">Salir en este móvil</button>`;
@@ -195,6 +195,14 @@ ${P.length ? `<h2>Contenido, según el nombre <small>${on.length} de ${P.length}
 <h2>Categorías</h2>${all("categories").map(o => ({ ...o, name: catName(o.id) })).sort(byName).map(o => `<fieldset class="lote"><legend>${h(o.name)}</legend><label>Qué fecha lleva<select id="fi-e-${h(o.id)}">${pick(KIND, o.expKind, "Sin indicar")}</select></label><label>Dónde se conserva<select id="fi-k-${h(o.id)}">${pick(KEEP, o.keep, "Sin indicar")}</select></label></fieldset>`).join("")}
 <button class="btn top">Guardar</button></form>${left > 0 ? `<p class="note">${left === 1 ? "Queda 1 producto" : `Quedan ${left} productos`} sin contenido indicado. Puedes ponerlo en su ficha cuando lo compres.</p>` : ""}`;
   },
+  /* la búsqueda de golpe la lleva app.js; aquí solo se ve cómo va */
+  nutrition() {
+    const P = all("products"), left = hungry().length, none = P.filter(p => !fed(p) && !p.codes?.length).length, s = search;
+    return head("Buscar nutrición") + `<p>${many(P.filter(fed).length, "producto tiene", "productos tienen")} ya su nutrición. ${left ? `A ${num(left)} con código de barras le${left === 1 ? "" : "s"} falta, y se puede preguntar a Open Food Facts.` : "No falta en ninguno que tenga código de barras."} Lo que hayas escrito tú no se cambia.</p>`
+      + (s.on ? `<div class="bar top"><i class="k" style="width:${s.total ? s.done / s.total * 100 : 0}%"></i></div><p class="note" role="status">${num(s.done)} de ${num(s.total)}. Encontrada en ${num(s.found)}.${s.wait ? " Open Food Facts pide esperar un minuto." : ""} Deja esta pantalla abierta.</p><button class="btn line top" data-a="feedStop">Parar</button>`
+        : (s.said ? `<p class="msg top" role="status">${h(s.said)}</p>` : "") + (left ? `<button class="btn top" data-a="feed">Buscar en ${num(left)}</button><p class="note">Tarda unos ${many(Math.max(1, Math.ceil(left / 14)), "minuto", "minutos")}: Open Food Facts solo deja preguntar por 15 productos cada minuto.</p>` : ""))
+      + (none ? `<p class="note">${many(none, "producto no tiene", "productos no tienen")} código. Escanéalo y toca «Ya lo tengo: añadirle este código» para buscar también sus datos.</p>` : "") + `<p class="note credito">${CREDIT}. Compruébalo con el envase.</p>`;
+  },
   groups(a) {
     const cat = a.c === "categories", L = all(a.c).map(o => ({ ...o, name: pathName(a.c, o.id) })).sort(byName);
     return head(cat ? "Categorías" : "Sitios") + `<button class="btn" data-a="open" data-n="group" data-c="${a.c}">Añadir ${cat ? "categoría" : "sitio"}</button>` + L.map(o => `<button class="fila" data-a="open" data-n="group" data-c="${a.c}" data-id="${h(o.id)}"><span class="ico">${ic(iconOf(get(a.c, o.id)))}</span><span class="t">${h(o.name)}</span>${ic("der")}</button>`).join("");
@@ -212,6 +220,10 @@ ${cat ? select("gr-expkind", "Qué fecha llevan sus productos", KIND, o.expKind,
 <p class="f">Icono</p><div class="iconos">${Object.entries(CHOICES).map(([k, t]) => `<button type="button" data-a="icon" data-id="${k}" aria-pressed="${k === a.icon}" aria-label="${t}">${ic(k)}</button>`).join("")}</div><button class="btn top">Guardar</button></form>${!a.id ? "" : used || kids.size > 1 ? `<p class="note">${used ? `Tiene ${many(used, "producto", "productos")}.` : cat ? "Tiene subcategorías." : "Tiene subdivisiones."} Para ${cat ? "borrarla, vacíala" : "borrarlo, vacíalo"} antes.</p>` : `<button class="btn bad" data-a="delGroup" data-c="${a.c}" data-id="${h(a.id)}">Borrar</button>`}`;
   }
 };
+const fed = p => Object.values(p.nut || {}).some(v => v != null);
+/* sin nutrición y con código por el que preguntar */
+export const hungry = () => all("products").filter(p => !fed(p) && p.codes?.length).sort(byName);
+export const search = { on: false, done: 0, total: 0, found: 0, wait: false, said: "" };
 /* productos sin contenido cuyo nombre ya lo dice */
 export const suggestions = () => all("products").filter(p => !contentOf(p)).map(p => { const g = guessContent(p.name); return g && { id: p.id, name: p.name, ...g }; }).filter(Boolean).sort(byName);
 const inherited = (k, list, p) => { const v = inherit("categories", p.category, k); return v ? `Como su categoría: ${list[v].toLowerCase()}` : "Sin indicar"; };
@@ -232,7 +244,7 @@ export function pickList(a, text) {
 
 /* ---------- pila ---------- */
 /* hojas que se repintan solas cuando cambian los datos */
-const LIVE = new Set(["alerts", "prod", "meal", "dishes", "settings", "which", "history", "purchase", "groups"]);
+const LIVE = new Set(["nutrition", "alerts", "prod", "meal", "dishes", "settings", "which", "history", "purchase", "groups"]);
 export const live = () => cur() && LIVE.has(cur().n);
 let shownHtml = "", onPlace = () => { };
 export const whenPlaced = f => onPlace = f;
