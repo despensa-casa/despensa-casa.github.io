@@ -1,0 +1,22 @@
+/* Un solo juego de iconos de trazo, 24 × 24. */
+import { plain } from "./util.js";
+const P = {
+  reserva: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5", campana: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+  inicio: "M4 11l8-7 8 7v9h-5v-6H9v6H4z", despensa: "M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9", compra: "M3 5h2.5l2.6 10.5h9.6L20 8H6.4M9.500 20h.01M16.500 20h.01",
+  comidas: "M7 4v6a2 2 0 0 0 4 0V4M9 12v8M16 4c-2 1-2.500 4-2.500 8H16zM16 12v8", scan: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 9v6M12 9v6M16 9v6",
+  gente: "M9 5a3 3 0 1 0 .01 0M3 19c0-4 2.500-6 6-6s6 2 6 6M16 6a2.500 2.500 0 1 1 0 5M17 13.500c2.500.300 4 2.200 4 5.500", luz: "M13 3L5 14h6l-1 7 8-11h-6z",
+  mas: "M12 5v14M5 12h14", menos: "M5 12h14", x: "M6 6l12 12M18 6L6 18", ok: "M5 12.500l4.500 4.500L19 7.500", aviso: "M12 4l9 16H3zM12 10v4M12 17h.01", reloj: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2",
+  mover: "M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4", buscar: "M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.500 15.500L20 20", ajustes: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+  izq: "M15 5l-7 7 7 7", der: "M9 5l7 7-7 7", lapiz: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", basura: "M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13", historial: "M4 12a8 8 0 1 0 3-6.200M4 4v4h4M12 8v4l3 2", fecha: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", interrogante: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM10 10a2 2 0 1 1 2.500 2c-.5.300-.5.800-.5 1.500M12 16.500h.01",
+  caja: "M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9", grano: "M12 21V3M12 13c-4 0-5-2-5-5 3 0 5 2 5 5zM12 13c4 0 5-2 5-5-3 0-5 2-5 5zM12 19c-4 0-5-2-5-5 3 0 5 2 5 5zM12 19c4 0 5-2 5-5-3 0-5 2-5 5z",
+  lata: "M6 6c0-3 12-3 12 0v12c0 3-12 3-12 0zM6 6c0 3 12 3 12 0M6 10c0 3 12 3 12 0", botella: "M10 3h4v4c0 2 3 3 3 6v8H7v-8c0-3 3-4 3-6zM7 14h10", brik: "M7 9l2-5h6l2 5v12H7zM7 9h10M9 4v5", carne: "M8 5c5-3 12 1 11 7-1 5-6 4-8 7-2 2-6 1-6-3 0-5 0-9 3-11zM11 9a2 2 0 1 0 .01 0",
+  fruta: "M12 8c-3-3-8-1-8 5 0 5 4 9 8 7 4 2 8-2 8-7 0-6-5-8-8-5zM12 8c0-3 1-4 3-5", verdura: "M13 9c3-1 5 1 4 4-1 4-8 7-12 8 1-4 4-11 8-12zM14 8c0-3 2-5 3-5M16 10c3 0 5-2 5-3", pan: "M4 11c0-5 16-5 16 0 0 2-1 2-1 3v5H5v-5c0-1-1-1-1-3zM9 10v2M14 10v2",
+  dulce: "M8 8h8v8H8zM8 10L4 7v10l4-3M16 10l4-3v10l-4-3", taza: "M5 8h11v7a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2 2 0 0 1 0 5h-2M9 4v1M12 4v1", bote: "M7 8h10v11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2zM8 4h8v4H8zM7 13h10", sopa: "M3 11h18a9 7 0 0 1-18 0zM8 4c-1 1 1 2 0 4M12 4c-1 1 1 2 0 4M16 4c-1 1 1 2 0 4",
+  jabon: "M9 3h5M11.500 3v4M8 7h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM6 13h11", limpieza: "M8 9h7l2 12H6zM9 9V5h6l3-1M15 5v4", salud: "M9 4h6v5h5v6h-5v5H9v-5H4V9h5z", cocina: "M5 10h14v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM3 12h2M19 12h2M8 7h8M12 7V4",
+  nevera: "M7 3h10v18H7zM7 10h10M10 6v2M10 13v3", hielo: "M12 3v18M4.500 7.500l15 9M19.500 7.500l-15 9", estante: "M5 3v18M19 3v18M5 8h14M5 14h14M5 20h14M8 8V5h3v3M13 14v-3h3v3", mochila: "M9 6V5a3 3 0 0 1 6 0v1M6 20v-9a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v9zM9 13h6v4H9z", energia: "M13 3L5 14h6l-1 7 8-11h-6z", agua: "M12 3c4 5 6 7.500 6 11a6 6 0 0 1-12 0c0-3.500 2-6 6-11z"
+};
+export const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n] || P.caja}"/></svg>`;
+/* los que se pueden elegir para categorías y sitios */
+export const CHOICES = { caja: "Caja", estante: "Estantería", nevera: "Nevera", hielo: "Congelador", mochila: "Mochila", grano: "Cereal", pan: "Pan", lata: "Lata", bote: "Bote", botella: "Botella", brik: "Brik", carne: "Carne", fruta: "Fruta", verdura: "Verdura", sopa: "Sopa", dulce: "Dulce", taza: "Taza", cocina: "Cocina", jabon: "Aseo", limpieza: "Limpieza", salud: "Salud", agua: "Agua", energia: "Energía" };
+const GUESS = [["congel", "hielo"], ["frigo|nevera", "nevera"], ["mochila", "mochila"], ["fruta", "fruta"], ["verdura", "verdura"], ["despensa|almacen|estant", "estante"], ["medic|botiqu", "salud"], ["limpieza", "limpieza"], ["aseo|higiene", "jabon"], ["aceite|bebida|vino", "botella"], ["agua", "agua"], ["lacteo|leche|queso", "brik"], ["carne|embutido|pescado|fresco", "carne"], ["conserva|lata", "lata"], ["salsa|condiment|especia", "bote"], ["sopa", "sopa"], ["te y|cafe|desayuno", "taza"], ["pan", "pan"], ["dulce|chuche", "dulce"], ["arroz|harina|cereal|pasta|legumbre", "grano"], ["cocina", "cocina"]];
+export const iconOf = o => !o ? "caja" : CHOICES[o.icon] ? o.icon : GUESS.find(([r]) => RegExp("(^|\\s)(" + r + ")").test(plain(o.name)))?.[1] || "caja";

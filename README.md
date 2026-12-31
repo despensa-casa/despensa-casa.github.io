@@ -2,20 +2,30 @@
 
 Dirección: https://despensa-casa.github.io/
 
-Prueba pequeña de la app del almacén de casa: web instalable, sin framework ni compilación, con los datos en una hoja privada de Google.
+App del almacén de casa: web instalable, sin framework ni compilación, con los datos en una hoja privada de Google.
 
 **Este repositorio es público.** Nada de datos reales, nombres, correos ni claves. Los ejemplos de las pruebas son inventados.
 
 | Archivo | Qué hace |
 | --- | --- |
-| `src/google.js` | Sesión de Google (permiso en memoria) y ventana para elegir la hoja |
-| `src/hoja.js` | Leer, añadir filas y compartir. Nunca cambia ni borra filas |
-| `src/registros.js` | Modelo de la hoja y cálculo de existencias |
-| `src/almacen.js` | Estado, cambios pendientes y envío |
+| `src/app.js` | Arranque, navegación, acciones y escáner |
+| `src/vistas.js`, `src/hojas.js` | Las secciones, y las fichas y formularios. Solo pintan |
+| `src/envases.js`, `src/iconos.js` | Dibujos |
+| `src/inventario.js`, `src/compras.js`, `src/reservas.js`, `src/catalogo.js` | Reglas: lotes, historial, compras, mínimos, avisos y fichas |
+| `src/datos.js` | Lo que usan las pantallas para leer y cambiar datos, y copias de seguridad |
+| `src/almacen.js` | Estado, cola de cambios, envío y lectura de lo nuevo |
+| `src/registros.js` | Modelo de la hoja y cómo se aplica cada cambio |
+| `src/hoja.js`, `src/api.js` | Google Sheets y Drive |
+| `src/sesion.js`, `src/google.js` | Entrar, abrir la hoja, invitar y mantenerla al día |
 | `src/copia.js` | Copia en el móvil, para abrir sin conexión |
-| `src/openfood.js` | Consulta en directo a Open Food Facts |
-| `src/lectores.js` | Lector de códigos con cámara o foto |
-| `src/pruebas.js` | Lista de comprobaciones de esta versión |
+| `src/openfood.js`, `src/lectores.js` | Open Food Facts, y cámara con luz |
+
+## La hoja
+
+- `Cambios`: el diario. Solo se añaden filas; el estado sale de aplicarlas en orden. Las unidades de un lote van como sumas y restas. No ordenar ni borrar filas.
+- `Existencias`: tabla para leer a simple vista. La escribe la app y nunca la lee.
+- `Fotos`: fotos propias, reducidas para caber en una celda.
+- `Config`: tipo y versión.
 
 - Pruebas: `npm test` (Node 22, sin dependencias).
 - Tras cambiar un archivo: `npm run version`. Si es nuevo, añádelo antes a la lista de `sw.js`.

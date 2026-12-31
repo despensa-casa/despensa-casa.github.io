@@ -5,13 +5,23 @@ let onCode = () => { }, say = () => { };
 export const setup = (code, text) => { onCode = code; say = text; };
 export const forget = () => { lastCode = twice = ""; };
 
-export function camStop() { session++; clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; $("#video").srcObject = null; }
+/* luz del móvil: solo si la cámara dice que la tiene, y algunas tardan un momento en decirlo */
+const track = () => stream?.getVideoTracks()[0], light = () => $("#torch");
+function offer(me) { for (const ms of [0, 400, 1500]) setTimeout(() => { if (me === session && track()?.getCapabilities?.().torch) light().hidden = false; }, ms); }
+/** Enciende o apaga. Falso si el móvil no deja. */
+export async function torch() {
+  const t = track(), b = light(), on = b.getAttribute("aria-pressed") !== "true"; if (!t) return false;
+  try { await t.applyConstraints({ advanced: [{ torch: on, ...(t.getCapabilities().focusMode?.includes("continuous") ? { focusMode: "continuous" } : {}) }] }); } catch { return false; }
+  if (t.getSettings().torch === !on) return false;
+  if (t === track()) b.setAttribute("aria-pressed", on); return true;
+}
+export function camStop() { light().hidden = true; light().setAttribute("aria-pressed", false); session++; clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; $("#video").srcObject = null; }
 export async function camStart() {
   camStop(); const me = session;
   try {
     const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } } });
     if (me !== session) return s.getTracks().forEach(t => t.stop());
-    stream = s; const v = $("#video"); v.srcObject = s; await v.play();
+    stream = s; const v = $("#video"); v.srcObject = s; await v.play(); offer(me);
     s.getVideoTracks()[0]?.applyConstraints?.({ advanced: [{ focusMode: "continuous" }] }).catch(() => { });
     await reader();
     if (me !== session) return;
@@ -43,7 +53,7 @@ async function loop(me) {
     const c = digits(await decode(frame));
     if (me !== session) return;
     /* dos lecturas iguales seguidas, para no aceptar un número mal leído */
-    if (c && c === twice) { if (c !== lastCode || Date.now() - lastAt > 2500) onCode(c, true); lastCode = c; lastAt = Date.now(); }
+    if (c && c === twice) { if (c !== lastCode || Date.now() - lastAt > 2500) onCode(c); lastCode = c; lastAt = Date.now(); }
     if (c) twice = c;
   } else if ($("#sheet").open) { lastAt = Date.now(); }
   timer = setTimeout(() => loop(me), detector ? 90 : 160);
@@ -64,7 +74,7 @@ export async function readPhoto(file) {
 }
 /* UPC-A = EAN-13 con un 0 delante; los códigos 2… de carne y queso llevan el precio dentro y cambian en cada paquete */
 export function find(code, P) {
-  const norm = c => digits(c).replace(/^0+/, ""), exact = P.filter(p => (p.codigos || []).some(c => norm(c) === norm(code)));
+  const norm = c => digits(c).replace(/^0+/, ""), exact = P.filter(p => (p.codes || []).some(c => norm(c) === norm(code)));
   if (exact.length || !/^2\d{12}$/.test(code)) return exact;
-  return P.filter(p => (p.codigos || []).some(c => /^2\d{12}$/.test(c) && c.slice(0, 7) === code.slice(0, 7)));
+  return P.filter(p => (p.codes || []).some(c => /^2\d{12}$/.test(c) && c.slice(0, 7) === code.slice(0, 7)));
 }

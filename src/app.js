@@ -1,187 +1,351 @@
-import * as google from './google.js';
-import { googleApi } from './api.js';
-import { Hoja, createSheet, sheetUrl, whoAmI } from './hoja.js';
-import { Almacen, isWaiting } from './almacen.js';
-import { eraseCopy, readCopy, writeCopy } from './copia.js';
-import { CREDIT, lookup } from './openfood.js';
-import { camStart, camStop, canvasOf, find, forget, readPhoto, setup } from './lectores.js';
-import { CHECKS, mark, report, results } from './pruebas.js';
-import { AccessError, SessionError } from './errores.js';
-import { $, digits, h, mem } from './util.js';
+/* Arranque, navegación y acciones: une los datos con las pantallas. */
+import * as OFF from "./openfood.js";
+import * as sesion from "./sesion.js";
+import { get, all, write, ready, backup, checkBackup, restore, addPhoto, failed } from "./datos.js";
+import { $, h, uid, num, many, unid, digits, shown, today, plus, plusM, mem, csv, byName, r2 } from "./util.js";
+import { lots, stock, take, useOne, available, openPack, warn, put, move, setAside, rotate, correct, discard, removeProduct, undo, expired, placeName, movements } from "./inventario.js";
+import { gap, suggested, refill, short, alerts, hide, ALERTS } from "./reservas.js";
+import { inList, want, itemName, missing, record, itemsOf } from "./compras.js";
+import { cfg, KIND, kindOf, contentOf, catName, amount } from "./catalogo.js";
+import { V, TABS, ui } from "./vistas.js";
+import { nav, cur, val, n, money, open, back, closeAll, show, reset, live, fields, pickList, preview, outUnits, suggestions, whenPlaced } from "./hojas.js";
+import { ic } from "./iconos.js";
+import * as cam from "./lectores.js";
 
-const TITLE = 'Despensa (prueba)';
-const call = googleApi({ getToken: google.getToken, dropToken: google.signOut });
-const state = { user: null, store: null, invite: null, busy: '', error: '', problem: '', form: null };
-const I = { mas: 'M12 5v14M5 12h14', menos: 'M5 12h14', x: 'M6 6l12 12M18 6L6 18', menu: 'M5 7h14M5 12h14M5 17h14', scan: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 9v6M12 9v6M16 9v6' };
-const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
-const pic = (p, src) => src ? `<img class="pic" src="${h(src)}" alt="" loading="lazy">` : `<span class="pic no" aria-hidden="true">${h((p.nombre[0] || '?').toUpperCase())}</span>`;
+const name = pid => shown(get("products", pid)?.name);
 
-/* ---------- pantalla ---------- */
-let toastTimer = 0;
-function say(t) { const e = $('#toast'); ($('#sheet').open ? $('#sheet') : document.body).append(e); e.textContent = t; e.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { e.hidden = true; }, 4500); }
-function sheet(html) { $('#body').innerHTML = html; if (!$('#sheet').open) $('#sheet').showModal(); }
-const head = t => `<div class="sh"><h2>${h(t)}</h2><button class="icon" data-a="close" aria-label="Cerrar">${ic('x')}</button></div>`;
-const btn = (a, t, cls = '') => `<button class="btn ${cls}" data-a="${a}" ${state.busy ? 'disabled' : ''}>${h(t)}</button>`;
+/* ---------- pintar ---------- */
+let due = false; const last = {};
+function put_(el, html) {
+  if (last[el.id] === html) return;
+  const f = document.activeElement, key = f && el.contains(f) && f.dataset.a ? `[data-a="${f.dataset.a}"][data-id="${CSS.escape(f.dataset.id || "")}"]` : "";
+  last[el.id] = html; el.innerHTML = html;
+  if (key) el.querySelector(key)?.focus({ preventScroll: true });
+}
+/* mientras hay un dedo en la pantalla no se redibuja: el toque se perdería */
+let held = false;
+function paint() { if (due) return; due = true; requestAnimationFrame(() => { if (!held) { due = false; draw(); } }); }
+const release = () => { held = false; if (due) setTimeout(() => { if (due && !held) { due = false; draw(); } }, 40); };
+addEventListener("pointerdown", () => { held = true; }, true); addEventListener("pointerup", release, true); addEventListener("pointercancel", release, true);
+function draw() {
+  document.body.classList.toggle("fuera", !ready());
+  if (!ready()) { put_($("#main"), sesion.gate()); return; }
+  tabs(); put_($("#sync"), sesion.bar());
+  /* no rehacer la cabecera mientras se escribe en el buscador */
+  if (document.activeElement?.id !== "q") put_($("#top"), V[ui.tab].top());
+  $("#fab").hidden = false;
+  put_($("#main"), V[ui.tab].main());
+  if (live()) show(true);
+}
+function tabs() {
+  const buy = all("shopping").filter(s => !s.cart).length + (ready() ? suggested().length : 0), W = ready() ? alerts().length : 0;
+  put_($("#tabs"), `<p class="brand"><i></i>Almacén<br>familiar</p>` + Object.keys(TABS).map(k => `<button data-a="tab" data-id="${k}" ${k === ui.tab ? 'aria-current="page"' : ""}>${ic(k)}${TABS[k]}${k === "compra" && buy ? `<em>${buy}</em>` : ""}</button>`).join("") + `<button class="solo-ancho pie" data-a="open" data-n="alerts">${ic("campana")}Avisos${W ? `<em>${W}</em>` : ""}</button><button class="solo-ancho" data-a="open" data-n="history">${ic("historial")}Historial</button><button class="solo-ancho" data-a="open" data-n="settings">${ic("ajustes")}Ajustes</button>`);
+}
+function go(t) { if (!V[t]) return; document.activeElement?.blur(); if (ui.tab !== t) ui.q = ""; ui.tab = t; if (location.hash !== "#" + t) location.hash = t; draw(); $("#main").scrollTop = 0; }
+const top = () => { draw(); $("#main").scrollTop = 0; };
 
-function gate() {
-  const e = state.error ? `<p class="bad" role="alert">${h(state.error)}</p>` : '', busy = state.busy ? `<p class="mut" role="status">${h(state.busy)}</p>` : '';
-  const logo = '<img src="assets/icon-192.png" alt="">';
-  if (!google.getToken() || !state.user) return `<div class="gate">${logo}<h1>${state.invite ? 'Te han invitado a la despensa' : 'La despensa de casa'}</h1><p class="mut">${state.invite ? 'Entra con la cuenta de Google a la que te han dado acceso.' : 'Entra con tu cuenta de Google. La app solo ve los archivos que crees o elijas con ella.'}</p>${e}${busy}${btn('enter', 'Entrar con Google')}</div>`;
-  if (state.invite) return `<div class="gate">${logo}<h1>Confirma la hoja</h1><p class="mut">Has entrado como ${h(state.user.email)}. Google te enseñará solo la hoja de la despensa: tócala y pulsa «Seleccionar». Es una sola vez.</p>${e}${busy}${btn('confirm', 'Ver la hoja')}${btn('enterOther', 'Usar otra cuenta', 'plain')}<p class="mut"><small>Si no aparece ninguna, pide que la compartan con ${h(state.user.email)}.</small></p></div>`;
-  return `<div class="gate">${logo}<h1>¿Dónde guardamos la despensa?</h1><p class="mut">Has entrado como ${h(state.user.email)}.</p>${e}${busy}${btn('create', 'Crear una hoja nueva')}${btn('choose', 'Ya tengo la hoja de la despensa', 'line')}</div>`;
-}
-function sync() {
-  const s = state.store, n = s.pending.length, live = google.getToken();
-  if (state.problem) return [state.problem, live ? 'Reintentar' : 'Conectar'];
-  if (state.busy) return [state.busy, ''];
-  if (n) return [n === 1 ? 'Un cambio por enviar a la hoja' : `${n} cambios por enviar a la hoja`, live ? 'Enviar' : 'Conectar'];
-  return [s.readAt ? 'Al día ' + new Date(s.readAt).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Sin leer todavía', live ? 'Actualizar' : 'Conectar'];
-}
-function main() {
-  const s = state.store, list = s.products, [text, action] = sync();
-  return `<header><h1>Despensa</h1><button class="icon" data-a="menu" aria-label="Menú">${ic('menu')}</button></header>
-  <div class="sync" role="status"><span>${h(text)}</span>${action ? `<button data-a="sync">${h(action)}</button>` : ''}</div>
-  ${list.length ? `<ul class="list">${list.map(p => `<li>${pic(p, s.photo(p))}<div class="name">${h(p.nombre)}<small>${h([p.marca, p.contenido].filter(Boolean).join(', '))}</small></div><div class="qty"><button data-a="less" data-id="${h(p.id)}" aria-label="Quitar uno de ${h(p.nombre)}" ${p.stock < 1 ? 'disabled' : ''}>${ic('menos')}</button><b>${p.stock}</b><button data-a="more" data-id="${h(p.id)}" aria-label="Añadir uno de ${h(p.nombre)}">${ic('mas')}</button></div></li>`).join('')}</ul>` : '<div class="empty"><h2>Aún no hay nada</h2><p class="mut">Escanea el primer producto. La app lo buscará en internet y te enseñará su foto.</p></div>'}
-  <button id="fab" class="btn" data-a="scan">${ic('scan')}Escanear</button>`;
-}
-/* Mientras hay un dedo en la pantalla no se redibuja: el toque se perdería. */
-let drawing = false, held = false;
-const paint = () => { drawing = false; $('#app').innerHTML = state.store ? main() : gate(); };
-function draw() { if (drawing) return; drawing = true; queueMicrotask(() => { if (!held) paint(); }); }
-const release = () => { held = false; if (drawing) setTimeout(() => { if (drawing && !held) paint(); }, 30); };
-addEventListener('pointerdown', () => { held = true; }, true); addEventListener('pointerup', release, true); addEventListener('pointercancel', release, true);
-
-/* ---------- sesión y hoja ---------- */
-const newStore = (id, user) => new Almacen({ hoja: new Hoja(call, id), user, onChange: draw, keep: async c => { const ok = await writeCopy(c); if (!ok && c.pending.length) say('Este móvil no puede guardar cambios sin conexión. No cierres la app hasta que se envíen.'); return ok; } });
-/** Una operación con aviso de lo que hace; los errores se enseñan donde toque. */
-async function step(text, fn) {
-  state.busy = text; state.error = state.problem = ''; draw();
-  try { return await fn(); } catch (e) { console.warn(e.name, e.status ?? '', e.message); if (state.store) state.problem = e.message; else state.error = e.name === 'Error' || e.name === 'TypeError' ? 'Algo ha fallado. Prueba otra vez.' : e.message; throw e; } finally { state.busy = ''; draw(); }
-}
-const quiet = p => p.catch(() => {});
-async function login(options) { await google.signIn(options); state.user = await whoAmI(call); mark('entrar'); }
-async function openSheet(id, invited) {
-  const s = newStore(id, state.user); await s.hoja.open(); await s.refresh();
-  state.store = s; state.invite = null; mem.set('hoja', id); mark('hoja'); if (invited) mark('invitado'); navigator.storage?.persist?.().catch(() => {});
-}
-/** La primera vez hay que elegir la hoja en la ventana de Google; después se abre sola. */
-async function openInvite() {
-  const id = state.invite;
-  try { return await openSheet(id, true); } catch (e) { if (!(e instanceof AccessError)) throw e; }
-  const got = await google.pick(id); if (!got) return;
-  try { await openSheet(got, true); } catch (e) { mark('invitado', false, e.message); throw e; }
-}
-async function connect(choose = false) {
-  const s = state.store;
-  if (!google.getToken()) await login({ email: (s?.user || state.user)?.email, choose });
-  if (s) { s.user = state.user; await s.refresh(); mark('hoja'); return; }
-  if (state.invite) return openInvite();
-  const id = mem.get('hoja'); if (id) try { await openSheet(id); } catch (e) { if (!(e instanceof AccessError)) throw e; mem.set('hoja', null); }
-}
-/** Tras un cambio: si hay sesión sale ya; si no, este mismo toque sirve para pedirla. */
-function flush() {
-  const s = state.store; state.problem = '';
-  const go = async () => { if (!google.getToken()) await login({ email: s.user?.email }); await s.send(); mark('hoja'); };
-  if (!google.getToken() && (!navigator.onLine || !google.ready())) return draw();
-  go().catch(e => { console.warn(e.name, e.message); if (!isWaiting(e) || e instanceof SessionError) state.problem = e.message; }).finally(draw);
-}
-function readInvite() { const m = /^#hoja=([\w-]{20,100})$/.exec(location.hash); if (!m) return false; history.replaceState(null, '', location.pathname); state.invite = m[1]; return true; }
-async function start() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  const invited = readInvite(), kept = await readCopy();
-  if (kept?.shape === 1 && (!invited || kept.id === state.invite)) { state.user = kept.user; state.store = newStore(kept.id, kept.user).restore(kept); state.invite = null; if (!navigator.onLine) mark('sinred'); }
-  else if (invited && kept?.pending?.length) state.error = 'En este móvil hay cambios sin enviar de otra despensa. Ábrela antes desde su icono y envíalos.';
-  draw(); prepare();
-}
-const prepare = () => google.prepare().catch(e => { if (navigator.onLine) { if (state.store) state.problem = e.message; else state.error = e.message; draw(); } });
-addEventListener('online', prepare);
-addEventListener('hashchange', () => { if (!readInvite()) return; if (state.store?.pending.length) { state.invite = null; return say('Envía antes los cambios pendientes de esta despensa.'); } if (state.store?.hoja.id === state.invite) { state.invite = null; return; } state.store = null; draw(); });
-
-/* ---------- escáner y ficha ---------- */
-async function onCode(code, live) {
-  if (live) mark('camara');
-  const p = find(code, state.store.products)[0]; if (p) return openProduct(p.id);
-  state.form = { code, unidades: 1, propia: '', foto: '' };
-  sheet(head('Buscando…') + `<p class="mut">Código ${h(code)}. Preguntando a Open Food Facts.</p>`);
-  const form = state.form; let x = null, note = '';
-  try { x = await lookup(code); mark('consulta'); note = x ? '' : 'Open Food Facts no tiene este producto. Ponle nombre y, si quieres, hazle una foto.'; } catch (e) { mark('consulta', false, `${e.message} ${e.cause?.name ?? ''} ${e.status ?? ''}`.trim()); note = e.message + ' Puedes escribirlo tú.'; }
-  if (state.form !== form) return;
-  Object.assign(form, x || {}, { found: Boolean(x), note }); productForm();
-}
-function productForm() {
-  const f = state.form, src = f.propia || f.foto;
-  sheet(head(f.found ? '¿Es este?' : 'Producto nuevo') + `${f.note ? `<p class="mut">${h(f.note)}</p>` : ''}${src ? `<img class="big" src="${h(src)}" alt="Foto del producto">` : ''}${f.kcal ? `<p class="mut" style="text-align:center">${f.kcal} kcal por 100 g o ml</p>` : ''}
-  <form id="product"><label class="f">Nombre<input name="nombre" required maxlength="120" autocomplete="off" value="${h(f.nombre)}"></label><label class="f">Marca<input name="marca" maxlength="80" autocomplete="off" value="${h(f.marca)}"></label><label class="f">Contenido<input name="contenido" maxlength="60" autocomplete="off" placeholder="Por ejemplo, 500 g" value="${h(f.contenido)}"></label>
-  <label class="btn line">${src ? 'Cambiar la foto' : 'Hacer una foto'}<input id="own" type="file" accept="image/*" capture="environment"></label>
-  <div class="units"><button type="button" data-a="fewer" aria-label="Una menos">${ic('menos')}</button><output aria-label="Unidades">${f.unidades}</output><button type="button" data-a="another" aria-label="Una más">${ic('mas')}</button></div>
-  <button class="btn">Guardar en la despensa</button></form>${f.found ? `<p style="text-align:center;margin-top:12px"><small>${CREDIT}</small></p>` : ''}`);
-}
-const keepForm = () => { const f = $('#product'); if (f) Object.assign(state.form, Object.fromEntries(['nombre', 'marca', 'contenido'].map(k => [k, f.elements[k].value.trim()]))); };
-/** La foto va dentro de la hoja, así que se reduce hasta caber en una celda (50.000 caracteres). */
-async function shrink(file) {
-  for (const [side, q] of [[480, .75], [400, .7], [320, .65], [240, .6]]) { const c = await canvasOf(file, side); for (const type of ['image/webp', 'image/jpeg']) { const u = c.toDataURL(type, q); if (u.startsWith('data:' + type) && u.length < 45000) return u; } }
-  throw new Error('foto');
-}
-function openProduct(id) {
-  const s = state.store, p = s.products.find(x => x.id === id), src = s.photo(p);
-  sheet(head(p.nombre) + `${src ? `<img class="big" src="${h(src)}" alt="">` : ''}<p class="mut" style="text-align:center">Ya lo tienes en la despensa</p><div class="units"><button data-a="less" data-id="${h(id)}" aria-label="Quitar uno" ${p.stock < 1 ? 'disabled' : ''}>${ic('menos')}</button><output>${p.stock}</output><button data-a="more" data-id="${h(id)}" aria-label="Añadir uno">${ic('mas')}</button></div>${btn('close', 'Listo')}`);
-  $('#body').dataset.id = id;
-}
-function closeScan() { camStop(); $('#scan').hidden = true; }
-function move(id, n) { if (state.store.move(id, n)) flush(); if ($('#sheet').open && $('#body').dataset.id === id) openProduct(id); }
-
-/* ---------- menú, invitación y pruebas ---------- */
-function menu() {
-  const s = state.store;
-  sheet(head('Menú') + btn('invite', 'Invitar a la familia') + btn('tests', 'Ver cómo va la prueba', 'line') + `<a class="btn line" href="${h(sheetUrl(s.hoja.id))}" target="_blank" rel="noopener">Abrir la hoja de Google</a>` + btn('leave', 'Salir y borrar la copia de este móvil', 'plain') + `<p class="mut" style="text-align:center"><small>${h(s.user.email)}</small></p>`);
-}
-function invite(done) {
-  const link = `${location.origin}${location.pathname}#hoja=${state.store.hoja.id}`;
-  sheet(head('Invitar a la familia') + (done ? `<p>${h(done)} ya puede usar la hoja. Ahora mándale el enlace.</p><p class="mut">Al abrirlo entrará con su cuenta y confirmará la hoja una sola vez.</p><button class="btn" data-a="sendLink" data-link="${h(link)}">Enviar el enlace</button>${btn('invite', 'Invitar a otra persona', 'plain')}`
-    : `<p class="mut">Escribe el correo de su cuenta de Google. Podrá ver y cambiar la hoja de la despensa.</p><form id="share"><label class="f">Correo<input name="email" type="email" required autocomplete="off" inputmode="email"></label><button class="btn">Dar acceso</button></form>`));
-}
-function tests() {
-  const r = results();
-  sheet(head('Cómo va la prueba') + `<ul class="checks">${Object.entries(CHECKS).map(([k, t]) => `<li><em class="${r[k] ? r[k].ok ? 'ok' : 'bad' : ''}" aria-hidden="true">${r[k] ? r[k].ok ? '✓' : '✕' : '○'}</em><span>${h(t)}<small>${r[k] ? r[k].ok ? 'Funciona' : h('Ha fallado. ' + r[k].note) : 'Sin probar'}</small></span></li>`).join('')}</ul>${btn('copy', 'Copiar el resultado para Claude')}`);
+/* ---------- avisos ---------- */
+let tt;
+const place = () => { const t = $("#toast"), d = $("#sheet"), to = d.open ? d : document.body; if (t.parentNode !== to) to.append(t); };
+whenPlaced(place);
+function toast(text, undoIt, label = "Deshacer") {
+  const t = $("#toast"); place(); t.innerHTML = `<span>${h(text)}</span>${undoIt ? `<button>${label}</button>` : ""}`; t.hidden = false;
+  if (undoIt) t.querySelector("button").onclick = () => { t.hidden = true; if (undoIt() === false) toast("Ya no se puede deshacer: esas unidades han cambiado."); };
+  clearTimeout(tt); tt = setTimeout(() => t.hidden = true, undoIt ? 7000 : 3500);
 }
 
 /* ---------- acciones ---------- */
-const actions = {
-  enter: () => step('Esperando a Google…', () => connect()), enterOther: () => { google.signOut(); return step('Esperando a Google…', () => connect(true)); },
-  confirm: () => step('Esperando a Google…', openInvite),
-  create: () => step('Creando la hoja…', async () => openSheet(await createSheet(call, TITLE))),
-  choose: () => step('Esperando a Google…', async () => { const id = await google.pick(); if (id) await openSheet(id); }),
-  sync: () => step('Conectando con la hoja…', () => connect()),
-  scan: () => { $('#scan').hidden = false; $('#scan').classList.remove('nocam'); forget(); return camStart(); }, closeScan, menu, tests, invite: () => invite(),
-  close: () => $('#sheet').close(), more: b => move(b.dataset.id, 1), less: b => move(b.dataset.id, -1),
-  another: () => { keepForm(); state.form.unidades++; $('#product output').textContent = state.form.unidades; }, fewer: () => { state.form.unidades = Math.max(1, state.form.unidades - 1); $('#product output').textContent = state.form.unidades; },
-  sendLink: async b => { const data = { title: 'Despensa', text: 'Entra en la despensa de casa', url: b.dataset.link }; if (navigator.share) { try { return await navigator.share(data); } catch (e) { if (e.name === 'AbortError') return; } } await navigator.clipboard.writeText(data.url); say('Enlace copiado'); },
-  copy: async () => { await navigator.clipboard.writeText(report()); say('Copiado. Pégalo en el chat.'); },
-  leave: async () => {
-    const n = state.store.pending.length; if (n && !$('#body').dataset.sure) { $('#body').dataset.sure = 1; return say(`Hay ${n} sin enviar y se perderán. Toca otra vez para salir.`); }
-    google.signOut(); await eraseCopy(); mem.set('hoja', null); state.store = state.user = null; $('#sheet').close(); draw();
+function save(filename, data, done) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type: filename.endsWith("csv") ? "text/csv" : "application/json" })); a.download = filename;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast(done);
+}
+/* se dice al momento si el gasto ha dejado la reserva por debajo */
+const low = id => { const p = { ...get("products", id), id }; return short(p) ? `. Reserva por debajo del mínimo: repón ${num(gap(p))}` : ""; };
+const LEFT = "Lo que queda está apartado para emergencias. Para gastarlo, elige su lote en la ficha.";
+const buy = meals => { const L = missing(meals).filter(x => !inList(x.pid)); L.forEach(x => want(x.pid, x.units)); toast(many(L.length, "producto", "productos") + " en la lista"); };
+const poke = (id, v) => { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); };
+const A = {
+  tab: d => { closeAll(); go(d.id); },
+  open: ({ a, n: sheet, ...args }) => open(sheet, args),
+  swap: ({ a, n: sheet, ...args }) => { nav.stack.pop(); nav.stack.push({ n: sheet, a: args }); show(); },
+  back,
+  scan: d => { if (d.mode) { mode = d.mode; mem.set("mode", mode); } scanOpen(); },
+  searchAll: () => { go("despensa"); $("#q")?.focus(); },
+  view: d => { ui.view = d.id; ui.where = ""; mem.set("view", d.id); top(); },
+  place: d => { closeAll(); ui.view = "sitios"; ui.where = d.id; ui.tab === "despensa" ? top() : go("despensa"); },
+  places: () => A.place({ id: "" }),
+  dates: () => { closeAll(); ui.cal = false; ui.view = "fechas"; go("despensa"); },
+  lowAll: () => { ui.view = "todo"; ui.filter = "minimo"; go("despensa"); },
+  toBuy: () => { closeAll(); ui.buy = "lista"; go("compra"); },
+  home: d => { ui.home = d.id; mem.set("home", d.id); top(); },
+  dview: d => { ui.cal = d.id === "cal"; top(); },
+  calMonth: d => { ui.calMonth = plusM(ui.calMonth + "-01", +d.d).slice(0, 7); draw(); },
+  calDay: d => { ui.day = d.id; draw(); },
+  /* una propuesta pasa a la lista cuando se toca; al marcarla va al carro */
+  takeSug: d => { const g = refill({ ...get("products", d.id), id: d.id }); if (g) write("set", "shopping", d.id, { product: d.id, name: "", units: g.units + (d.cart ? 0 : 1), cart: !!d.cart }); },
+  noSug: d => toast(`${name(d.id)}: no se propone en ${many(cfg().remind, "día", "días")}`, hide("compra-" + d.id)),
+  buyEnding: () => { const w = alerts(true).find(x => x.id === "agotar"); w?.ids.forEach(i => want(i, gap({ ...get("products", i), id: i }))); if (w) toast(many(w.ids.length, "producto", "productos") + " en la lista"); },
+  seen: d => { const w = alerts(true).find(x => x.id === d.id); if (w) toast(`Visto: ${ALERTS[d.id][0].toLowerCase()}`, hide(d.id, w.ids)); },
+  unhide: d => { hide(d.id, [], 0); },
+  allAlerts: () => { cur().a.all = true; show(); },
+  aside: d => { const l = get("lots", d.lot), u = setAside(d.lot, l.units, !l.reserved); back(); toast(l.reserved ? `${name(l.product)} vuelve al uso diario` : `${unid(l.units)} de ${name(l.product)} para emergencias`, u); },
+  rotate: d => { const l = get("lots", d.lot), u = rotate(d.lot); back(); toast(u ? `Rotado. Gasta primero lo que vencía antes de ${name(l.product)}` : "No hay un lote más nuevo para rotar.", u); },
+  fromStock: d => { let k = 0; for (const i of document.getElementById(d.id).querySelectorAll("[data-has]")) if (!i.value && +i.dataset.has > 0) { i.value = i.dataset.has; k++; } toast(k ? `${many(k, "mínimo puesto", "mínimos puestos")}. Revísalos y guarda` : "No hay nada que rellenar aquí."); },
+  buyTab: d => { ui.buy = d.id; top(); },
+  month: d => { ui.month = plusM(ui.month + "-01", +d.d).slice(0, 7); draw(); },
+  setMonth: d => { ui.month = d.id; draw(); },
+  prodTab: d => { cur().a.tab = d.id; reset(); },
+  openMove: d => { nav.stack = nav.stack.filter(e => e.n !== "lot" && !(e.n === "prod" && e.a.id === d.id)); open("prod", { id: d.id, tab: "mover" }); poke("mv-lot", d.lot); $("#mv-n").value = get("lots", d.lot).units; },
+  /* una más, sin fecha; "Poner fecha" la deshace y abre la entrada completa */
+  plus: d => { const u = put(d.id, 1, "", get("products", d.id).place); toast(`Una más de ${name(d.id)}`, () => { u(); open("prod", { id: d.id, tab: "meter" }); }, "Poner fecha"); },
+  use: d => { const o = lots(d.id)[0]?.opened, u = useOne(d.id); toast(u ? (o ? `Terminado el envase abierto de ${name(d.id)}` : `Gastada 1 de ${name(d.id)}`) + low(d.id) : LEFT, u); },
+  openPack: d => { const u = openPack(d.id, d.lot); if (cur()?.n === "lot") back(); else reset(); const days = get("products", d.id).openDays; toast(u ? `Abierto un envase de ${name(d.id)}${days ? `. Aguanta ${many(days, "día", "días")}` : ""}` : "Ese envase ya está abierto.", u); },
+  part: d => { if ($("#us-in")) $("#us-in").value = "1"; cur().a.was = 1; poke("us-n", d.n); },
+  cart: d => { const s = inList(d.id); if (s) { const { id, name: x, ...o } = s; write("delete", "shopping", id); toast(`${name(d.id)}, fuera de la lista`, () => { write("set", "shopping", id, { name: x, ...o }); }); } else { const p = get("products", d.id); want(d.id, gap({ ...p, id: d.id })); toast(`${name(d.id)}, en la lista de la compra`); } },
+  step: d => { const i = document.getElementById(d.for); poke(d.for, r2(Math.max(0, (parseFloat(i.value) || 0) + d.d * (d.for === "us-n" && $("#us-in")?.selectedOptions[0].dataset.step || 1)))); },
+  setDate: d => poke(d.for, d.d),
+  dropLot: d => { const l = { ...get("lots", d.lot), id: d.lot }, u = discard([l], "Tirado"); if (cur()?.n === "lot") back(); toast(`Lote de ${name(l.product)} tirado`, u); },
+  clearExpired: d => { const L = expired(d.by), u = discard(L); closeAll(); toast(`${many(L.length, "lote tirado", "lotes tirados")}`, u); },
+  delProd: d => { removeProduct(d.id); closeAll(); toast("Producto borrado"); },
+  undo: d => toast(undo(d.doc, d.id) ? "Movimiento deshecho" : "No se puede deshacer: esas unidades ya han cambiado."),
+  older: () => {
+    const a = cur().a, have = movements().length; a.show += 150;
+    if (have >= a.show) return show(true);
+    toast("No hay movimientos más antiguos.");
+  },
+  check: d => write("update", "shopping", d.id, { cart: !get("shopping", d.id).cart }),
+  more: d => write("update", "shopping", d.id, { units: get("shopping", d.id).units + 1 }),
+  less: d => { const s = get("shopping", d.id); if (s.units > 1) write("update", "shopping", d.id, { units: s.units - 1 }); else { write("delete", "shopping", d.id); toast("Fuera de la lista", () => { write("set", "shopping", d.id, s); }); } },
+  /* deslizar una fila de la lista: primero al carro y, desde el carro, a casa */
+  pick: d => { const s = get("shopping", d.id); if (!s) return; write("update", "shopping", d.id, { cart: true }); toast(`${itemName(s)}, en el carro`, () => { if (get("shopping", d.id)) write("update", "shopping", d.id, { cart: false }); }); },
+  pickSug: d => { A.takeSug({ id: d.id, cart: "1" }); toast(`${name(d.id)}, en el carro`, () => { write("delete", "shopping", d.id); }); },
+  arrive: d => {
+    const s = get("shopping", d.id); if (!s) return; const { id: _, ...o } = s, p = get("products", s.product), say = itemName(s);
+    const back_ = p ? put(s.product, s.units, null, p.place) : null, unbuy = record([{ product: p ? s.product : null, name: say, units: s.units, price: null }], { join: true });
+    write("delete", "shopping", d.id);
+    toast(p ? `${say}: ${s.units === 1 ? "1 unidad" : num(s.units) + " unidades"} en el almacén, sin fecha` : `${say}, comprado`, () => { if (back_ && back_() === false) return false; unbuy(); write("set", "shopping", d.id, o); });
+  },
+  free: d => { write("set", "shopping", uid(), { product: null, name: d.name, units: 1, cart: false }); back(); toast(`${d.name}, en la lista`); },
+  picked: d => {
+    const e = cur(), p = get("products", d.id);
+    if (e.a.why === "shop") { want(d.id); back(); toast(`${name(d.id)}, en la lista`); }
+    if (e.a.why === "code") { write("update", "products", d.id, { codes: [...new Set([...(p.codes || []), e.a.code])] }); nav.stack.pop(); known(d.id); fill(d.id).catch(() => { }); }
+    if (e.a.why === "ing") { nav.stack.pop(); const L = cur().a.ing, i = L.find(x => x.product === d.id); i ? i.units++ : L.push({ product: d.id, units: 1 }); show(); }
+  },
+  takeOff: d => { const x = OFF.hint(d.code); if (!x || cam.find(d.code, all("products")).length) return back(); const id = uid(); write("set", "products", id, { ...OFF.fields(x), ...(x.img ? { photo: x.img, off: d.code } : {}), codes: [d.code], place: null, min: null, notes: "" }); created(id); },
+  fillOff: async d => { toast("Preguntando a Open Food Facts…"); try { toast(await fill(d.id) ? "Añadido lo que faltaba" : "Open Food Facts no tiene nada nuevo de este producto."); } catch (e) { toast(e.message); } },
+  which: d => { nav.stack.pop(); known(d.id); },
+  again: d => { const L = itemsOf(get("purchases", d.id)).filter(i => get("products", i.product)); L.forEach(i => want(i.product, i.units)); closeAll(); toast(many(L.length, "producto", "productos") + " en la lista"); },
+  delPurchase: d => { const o = get("purchases", d.id); write("delete", "purchases", d.id); back(); toast("Compra borrada", () => { write("set", "purchases", d.id, o); }); },
+  week: d => { ui.week = plus(ui.week, +d.d); draw(); },
+  plan: d => { const e = cur().a; write("set", "meals", uid(), { date: e.date, slot: e.slot, dish: d.id, cooked: false }); closeAll(); },
+  unplan: d => { const m = get("meals", d.id); write("delete", "meals", d.id); closeAll(); toast("Quitado del día", () => { write("set", "meals", d.id, m); }); },
+  cook: d => {
+    const m = get("meals", d.id), dish = get("dishes", m.dish);
+    if (m.cooked) { write("update", "meals", d.id, { cooked: false }); toast("Marcado como no cocinado. El almacén no cambia."); return; }
+    const u = (dish?.ingredients || []).filter(i => get("products", i.product)).map(i => take(i.product, i.units, { note: dish.name })).filter(Boolean);
+    write("update", "meals", d.id, { cooked: true }); closeAll();
+    toast(u.length ? "Cocinado y descontado del almacén" : "Marcado como cocinado", () => { write("update", "meals", d.id, { cooked: false }); return u.map(f => f()).every(Boolean); });
+  },
+  buyMeal: d => buy([get("meals", d.id)]),
+  buyWeek: () => buy(all("meals").filter(m => !m.cooked && m.date >= today() && m.date >= ui.week && m.date <= plus(ui.week, 6))),
+  ing: d => { const e = cur(), k = parseInt(d.id), i = e.a.ing[k]; i.units += d.id.endsWith("+") ? 1 : -1; if (i.units <= 0) e.a.ing.splice(k, 1); show(true); },
+  delDish: d => { const o = get("dishes", d.id); write("delete", "dishes", d.id); closeAll(); toast("Plato borrado", () => { write("set", "dishes", d.id, o); }); },
+  icon: d => { cur().a.icon = d.id; show(true); },
+  allow: d => { const L = cur().a.allowed, i = L.indexOf(d.id); i < 0 ? L.push(d.id) : L.splice(i, 1); show(true); },
+  skip: d => { const L = cur().a.skip, i = L.indexOf(d.id); i < 0 ? L.push(d.id) : L.splice(i, 1); show(true); },
+  delGroup: d => { const o = get(d.c, d.id); write("delete", d.c, d.id); back(); toast(`${o.name}, borrado`, () => { write("set", d.c, d.id, o); }); },
+  backup: () => save(`despensa-copia-${today()}.json`, JSON.stringify(backup()), "Copia descargada"),
+  restore: () => { const b = cur().a.data; closeAll(); try { restore(b); toast("Copia cargada"); } catch { toast("Esta copia no se ha podido cargar entera."); } top(); },
+  torch: async () => { if (!await cam.torch()) toast("Este móvil no deja encender la luz desde aquí."); },
+  ...sesion.actions, leave: () => { closeAll(); return sesion.actions.leave(); },
+  sendLink: async d => { const data = { title: "Mi despensa", text: "Entra en la despensa de casa", url: d.link }; if (navigator.share) try { return await navigator.share(data); } catch (e) { if (e.name === "AbortError") return; } await navigator.clipboard.writeText(d.link); toast("Enlace copiado"); },
+  csv: () => {
+    const R = [["Producto", "Marca", "Categoría", "Contenido", "Sitio", "Mínimo", "Objetivo", "Códigos", "Unidades", "Fecha", "Tipo de fecha", "Entrada", "Abierto", "Número de lote"]];
+    [...all("products")].sort(byName).forEach(p => { const L = lots(p.id); (L.length ? L : [{ units: 0, place: p.place }]).forEach(l => R.push([shown(p.name), p.brand, catName(p.category), contentOf(p) ? amount(contentOf(p).n, contentOf(p).base) : "", placeName(l.place), p.min || "", p.target || "", (p.codes || []).join(" "), num(l.units), l.exp, l.exp && KIND[kindOf({ ...l, product: p.id })], l.added, l.opened, l.batch])); });
+    save(`despensa-${today()}.csv`, csv(R), "Tabla descargada");
+  },
+  scanMode: d => { mode = d.id; mem.set("mode", mode); scanUI(); },
+  scanClose
+};
+
+/* tras gastar o meter: si se está escaneando se vuelve a la cámara; si no, la ficha queda al día */
+const after = () => $("#scan").hidden ? reset() : closeAll();
+const F = {
+  async invite() { const email = val("in-email"), b = $("#sheetbody form .btn"); if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Escribe el correo entero."); b.disabled = true; const bad = await sesion.invite(email); if (bad) { b.disabled = false; return toast(bad); } if (cur()?.n === "invite") { nav.stack.pop(); open("invite", { done: email }); } },
+  prodForm() {
+    const a = cur().a, o = { name: val("pf-name"), category: val("pf-cat") || null, envase: val("pf-envase") || null, place: val("pf-place") || null, min: n("pf-min") || null, codes: [...new Set(val("pf-codes").split(/[,;\s]+/).map(digits).filter(Boolean))], notes: val("pf-notes"),
+      brand: val("pf-brand"), content: n("pf-content") || null, measure: n("pf-content") ? val("pf-measure") : null, target: n("pf-target") || null, pack: Math.round(n("pf-pack")) || null, expKind: val("pf-kind"), keep: val("pf-keep"), openDays: Math.round(n("pf-open")) || null,
+      prep: val("pf-prep"), prepMin: n("pf-time") || null, water: n("pf-water") || null, nut: { kcal: money("pf-kcal"), fat: money("pf-fat"), carb: money("pf-carb"), prot: money("pf-prot") } };
+    if (!o.name) return toast("Escribe el nombre del producto.");
+    if (o.target && o.min && o.target < o.min) return toast("La cantidad objetivo no puede ser menor que el mínimo.");
+    if (o.nut.fat + o.nut.carb + o.nut.prot > 100) return toast("Grasas, hidratos y proteínas no pueden sumar más de 100 g por cada 100.");
+    if (o.nut.kcal > 900) return toast("La energía no puede pasar de 900 kcal por cada 100 g. Mira si has puesto kJ.");
+    const x = !a.id && a.code && o.codes.includes(a.code) && OFF.hint(a.code); if (x?.img) Object.assign(o, { photo: x.img, off: a.code });
+    if (a.id) { write("update", "products", a.id, o); back(); toast("Cambios guardados"); }
+    else { const id = uid(); write("set", "products", id, o); created(id); }
+  },
+  use() {
+    const id = cur().a.id, k = outUnits(), lot = val("us-lot"), why = val("us-why"), max = lot ? get("lots", lot)?.units || 0 : available(id);
+    if (!k) return toast("Pon cuántas gastas.");
+    if (k > max + .005) return toast(lot ? `En ese lote solo hay ${num(max)}.` : max < stock(id) ? `Para uso diario hay ${num(max)}. El resto está apartado: elige su lote si lo quieres gastar.` : `Solo hay ${num(max)}.`);
+    const u = take(id, k, { lot, note: why, type: !why || why === "Regalado" ? "gasto" : "descarte" }); const how = $("#us-in")?.selectedIndex > 0 ? `Gasto de ${num(n("us-n"))} ${$("#us-in").selectedOptions[0].text}` : k === 1 ? "Gastada 1" : k < 1 ? `Gastado ${num(k)} de envase` : `Gastadas ${num(k)}`;
+    after(); toast(`${how} de ${name(id)}${k % 1 && lots(id)[0]?.opened ? ". Queda uno abierto" : ""}${low(id)}`, u);
+  },
+  add() {
+    const id = cur().a.id, k = n("ad-n"), price = money("ad-price"), store = val("ad-store"); if (!k) return toast("Pon cuántas metes.");
+    const kind = val("ad-kind"), to = val("ad-place"), p = get("products", id);
+    if (kind && !p.expKind && val("ad-exp") && kind !== kindOf({ product: id })) write("update", "products", id, { expKind: kind }); /* se recuerda para la próxima */
+    const u = put(id, k, val("ad-exp"), to, { kind, batch: val("ad-batch") }), v = price || store ? record([{ product: id, name: name(id), units: k, price }], { store, join: true }) : null;
+    after(); toast(`${unid(k)} de ${name(id)} en el almacén. ${warn(id, to)}`.trim(), () => { const ok = u(); if (ok) v?.(); return ok; });
+  },
+  move() {
+    const id = cur().a.id, k = n("mv-n"), l = get("lots", val("mv-lot")), to = val("mv-to"); if (!k || !l) return toast("Pon cuántas mueves.");
+    if (k > l.units) return toast(`En ese lote solo hay ${num(l.units)}.`);
+    if (to[0] === "@") { const u = setAside(val("mv-lot"), k, to === "@apartar"); if (!u) return toast(to === "@apartar" ? "Ese lote ya está apartado." : "Ese lote ya es de uso diario."); after(); return toast(`${unid(k)} de ${name(id)} ${to === "@apartar" ? "para emergencias" : "para uso diario"}`, u); }
+    const u = move(val("mv-lot"), k, to); if (!u) return toast("Ya están en ese sitio. Elige otro.");
+    after(); toast(`${unid(k)} de ${name(id)} a ${placeName(to)}. ${warn(id, to)}`.trim(), u);
+  },
+  lot() {
+    const id = cur().a.lot, k = n("lo-units"); if (val("lo-opened") > today()) return toast("La fecha en que se abrió no puede ser futura.");
+    if (val("lo-opened") && k > 1) return toast("Un lote abierto es un solo envase. Usa «Abrir uno» en la ficha.");
+    if (!k) return toast("Si no queda nada, usa «Tirar lote» o gástalo.");
+    const u = correct(id, { units: k, exp: val("lo-exp") || null, place: val("lo-place") || null, kind: val("lo-exp") ? val("lo-kind") : "", batch: val("lo-batch"), opened: val("lo-opened") || null }); back(); toast(u ? "Corrección guardada" : "No había cambios", u);
+  },
+  store() {
+    const items = []; let k = 0;
+    for (const s of all("shopping").filter(s => s.cart)) {
+      if (!document.getElementById("st-u-" + s.id)) continue;
+      const units = n("st-u-" + s.id), real = !!get("products", s.product);
+      if (units) { items.push({ product: real ? s.product : null, name: itemName(s), units, price: money("st-p-" + s.id) }); if (real) { k++; put(s.product, units, val("st-d-" + s.id), val("st-l-" + s.id)); } }
+      write("delete", "shopping", s.id);
+    }
+    if (items.length) record(items, { store: val("st-store"), total: money("st-total") });
+    closeAll(); toast(many(k, "producto guardado", "productos guardados") + " en el almacén");
+  },
+  purchase() { write("update", "purchases", cur().a.id, { store: val("pu-store"), date: val("pu-date") || today(), total: money("pu-total") }); back(); toast("Cambios guardados"); },
+  quickDish() { const t = val("qd-name"); if (!t) return toast("Escribe el nombre del plato."); const id = uid(); write("set", "dishes", id, { name: t, category: "", notes: "", ingredients: [] }); A.plan({ id }); },
+  dishForm() { const a = cur().a, o = { name: val("df-name"), category: val("df-cat"), notes: val("df-notes"), ingredients: a.ing }; if (!o.name) return toast("Escribe el nombre del plato."); write(a.id ? "update" : "set", "dishes", a.id || uid(), o); back(); toast("Plato guardado"); },
+  group() { const a = cur().a, o = { name: val("gr-name"), icon: a.icon }; if (!o.name) return toast("Escribe un nombre."); o.parent = val("gr-parent") || null; o.keep = val("gr-keep");
+    if (a.c === "places") Object.assign(o, { kind: val("gr-kind"), capacity: n("gr-cap") || null, capUnit: val("gr-unit"), state: val("gr-state"), allowed: a.allowed.filter(c => get("categories", c)), notes: val("gr-notes") }); else o.expKind = val("gr-expkind");
+    write(a.id ? "update" : "set", a.c, a.id || uid(), o); back(); toast("Guardado"); },
+  config() {
+    const o = { near: n("cf-near"), crit: Math.min(100, n("cf-crit")), every: Math.max(1, Math.round(n("cf-every"))), soon: Math.round(n("cf-soon")), remind: Math.max(1, Math.round(n("cf-remind"))), budget: n("cf-budget") || null, prio: Object.fromEntries(Object.keys(ALERTS).map(k => [k, val("cf-p-" + k)])) };
+    write("merge", "settings", "reserva", o); back(); toast("Ajustes guardados");
+  },
+  reserves() {
+    const W = [];
+    for (const p of all("products")) {
+      const m = document.getElementById("rs-m-" + p.id); if (!m) continue;
+      const min = n("rs-m-" + p.id) || null, target = n("rs-t-" + p.id) || null;
+      if (min && target && target < min) { m.closest("details").open = true; m.focus(); return toast(`El objetivo de ${name(p.id)} no puede ser menor que su mínimo.`); }
+      if ((p.min || null) !== min || (p.target || null) !== target) W.push([p.id, { min, target }, { min: p.min || null, target: p.target || null }]);
+    }
+    W.forEach(([id, o]) => write("update", "products", id, o)); back();
+    toast(W.length ? many(W.length, "reserva guardada", "reservas guardadas") : "No había cambios", W.length ? () => { W.forEach(([id, , o]) => write("update", "products", id, o)); } : null);
+  },
+  fill() {
+    const back_ = [], set = (c, id, o) => { const old = get(c, id), prev = Object.fromEntries(Object.keys(o).map(k => [k, old[k] ?? null])); if (Object.keys(o).every(k => (old[k] || "") === (o[k] || ""))) return; back_.push(() => write("update", c, id, prev)); write("update", c, id, o); };
+    for (const o of all("categories")) if (document.getElementById("fi-e-" + o.id)) set("categories", o.id, { expKind: val("fi-e-" + o.id), keep: val("fi-k-" + o.id) });
+    for (const o of all("places")) if (document.getElementById("fi-p-" + o.id)) set("places", o.id, { keep: val("fi-p-" + o.id) });
+    const skip = new Set(cur().a.skip); for (const x of suggestions()) if (!skip.has(x.id)) set("products", x.id, { content: x.content, measure: x.measure });
+    closeAll(); toast(back_.length ? `${many(back_.length, "ficha completada", "fichas completadas")}` : "No había cambios", back_.length ? () => { back_.forEach(f => f()); } : null);
   }
 };
-document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const r = actions[b.dataset.a](b); if (r?.catch) quiet(r); });
-document.addEventListener('submit', async e => {
-  e.preventDefault(); const f = e.target;
-  if (f.id === 'scan-manual') { const c = digits($('#scan-code').value); if (c.length < 6) return say('Escribe el número entero del código.'); $('#scan-code').value = ''; return onCode(c); }
-  if (f.id === 'product') {
-    keepForm(); const x = state.form; if (!x.nombre) return say('Falta el nombre.');
-    state.store.create({ nombre: x.nombre, marca: x.marca, contenido: x.contenido, codigo: x.code, foto: x.foto, propia: x.propia, unidades: x.unidades }); if (x.propia) mark('foto');
-    state.form = null; $('#sheet').close(); closeScan(); say('Guardado: ' + x.nombre); return flush();
+
+/* ---------- escáner ---------- */
+let mode = mem.get("mode", "meter");
+const MODES = { meter: ["Meter", "Escanea lo que entra y pon cuántas y cuándo vence."], sacar: ["Gastar", "Cada lectura gasta una unidad, empezando por la que antes vence."], comprar: ["Comprar", "Cada lectura añade el producto a la lista de la compra."] };
+function scanUI(msg) {
+  $("#scanmode").innerHTML = Object.keys(MODES).map(k => `<button data-a="scanMode" data-id="${k}" aria-pressed="${k === mode}">${MODES[k][0]}</button>`).join("");
+  $("#scanhint").textContent = MODES[mode][1];
+  if (msg !== undefined) $("#scanmsg").textContent = msg;
+}
+function scanOpen() { if (!ready()) return; closeAll(); $("#scan").hidden = false; $("#scan").classList.remove("nocam"); cam.forget(); scanUI("Abriendo la cámara…"); cam.camStart(); }
+function scanClose() { cam.camStop(); $("#scan").hidden = true; paint(); sesion.flush(); }
+function onCode(code) {
+  navigator.vibrate?.(60);
+  const L = cam.find(code, all("products"));
+  if (!L.length) { open("unknown", { code }); search(code); } else if (L.length > 1) open("which", { ids: L.map(p => p.id).join(",") }); else known(L[0].id);
+}
+/* se pregunta en directo: la hoja se repinta si sigue abierta */
+async function search(code) {
+  let off = ""; try { await OFF.lookup(code); } catch { off = "1"; }
+  const e = cur(); if (e?.n === "unknown" && e.a.code === code) { e.a.off = off; show(); }
+}
+/** La foto va dentro de la hoja, así que se reduce hasta caber en una celda (50.000 caracteres). */
+async function shrink(file) {
+  for (const [side, q] of [[480, .75], [400, .7], [320, .65], [240, .6]]) { const c = await cam.canvasOf(file, side); for (const type of ["image/webp", "image/jpeg"]) { const u = c.toDataURL(type, q); if (u.startsWith("data:" + type) && u.length < 45000) return u; } }
+  throw Error("foto");
+}
+async function fill(id) {
+  let hit = false;
+  for (const c of get("products", id)?.codes || []) {
+    const x = await OFF.lookup(c), p = get("products", id); if (!x || !p) continue;
+    const o = OFF.gaps(p, x, c); if (Object.keys(o).length) { write("update", "products", id, o); hit = true; }
   }
-  if (f.id === 'share') {
-    const email = f.elements.email.value.trim(), b = f.querySelector('button'); b.disabled = true;
-    try { if (!google.getToken()) await login({ email: state.store.user.email }); await state.store.hoja.share(email); invite(email); } catch (err) { say(err instanceof AccessError ? 'Solo puede invitar quien creó la hoja.' : err.status === 400 ? 'Google no reconoce ese correo como cuenta de Google.' : err.message); b.disabled = false; }
+  return hit;
+}
+function created(id) { nav.stack.pop(); if ($("#scan").hidden || mode === "meter") open("prod", { id, tab: "meter" }); else known(id); }
+function known(id) {
+  if ($("#scan").hidden) { nav.stack = []; return open("prod", { id }); }
+  scanUI(name(id));
+  if (mode === "meter") return open("prod", { id, tab: "meter" });
+  show();
+  if (mode === "sacar") { const u = useOne(id); toast(u ? `Gastada 1 de ${name(id)}. Quedan ${num(stock(id))}${low(id) || "."}` : stock(id) ? LEFT : `No queda ${name(id)} en el almacén.`, u); }
+  else { const s = inList(id), done = want(id, s && !s.cart ? s.units + 1 : 1); if (done) toast(`${name(id)}, en la lista (${num(inList(id).units)})`); }
+}
+cam.setup(onCode, scanUI);
+
+/* ---------- eventos ---------- */
+addEventListener("click", e => { const b = e.target.closest?.("[data-a]"); if (b && !b.disabled) A[b.dataset.a]?.({ ...b.dataset }); });
+/* gesto: a la derecha y pasado el umbral. En vertical manda el desplazamiento de la página */
+let sw = null, swiped = 0;
+const swEnd = run => { const s = sw; sw = null; if (!s) return; s.el.classList.remove("desliza", "listo"); s.el.style.removeProperty("--dx"); if (s.on) swiped = Date.now(); if (run && s.on && s.dx >= s.need) A[s.el.dataset.swipe](s.el.dataset); };
+addEventListener("pointerdown", e => { swEnd(false); const el = e.isPrimary && e.button === 0 && e.target.closest?.("[data-swipe]"); if (el) sw = { el, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, on: false, need: Math.min(120, el.clientWidth * .3) }; });
+addEventListener("pointermove", e => {
+  if (!sw || e.pointerId !== sw.id) return; const dx = e.clientX - sw.x, dy = Math.abs(e.clientY - sw.y);
+  if (!sw.on) { if (dy > 12 || dx < -12) { sw = null; return; } if (dx < 12 || dx < dy * 1.5) return; sw.on = true; sw.el.classList.add("desliza"); try { sw.el.setPointerCapture(sw.id); } catch { /* sin captura también vale */ } }
+  sw.dx = Math.max(0, dx); sw.el.style.setProperty("--dx", sw.dx + "px"); sw.el.classList.toggle("listo", sw.dx >= sw.need);
+});
+addEventListener("pointerup", e => { if (sw?.id === e.pointerId) swEnd(true); });
+addEventListener("pointercancel", () => swEnd(false));
+/* soltar el dedo no debe abrir la ficha */
+addEventListener("click", e => { if (Date.now() - swiped < 350 && e.target.closest?.("[data-swipe]")) { e.stopPropagation(); e.preventDefault(); } }, true);
+addEventListener("submit", e => { e.preventDefault(); if (e.target.id === "scan-manual") { const c = digits($("#scan-code").value); if (c) { $("#scan-code").value = ""; onCode(c); } return; } F[e.target.dataset.f]?.(); });
+addEventListener("input", e => {
+  const t = e.target;
+  if (t.id === "q") { ui.q = t.value; paint(); }
+  if (t.id === "pk-q") $("#pk-list").innerHTML = pickList(cur().a, t.value);
+  if (t.id === "us-n") $("#pv").innerHTML = preview(cur().a.id, outUnits());
+});
+addEventListener("change", async e => {
+  const t = e.target, f = t.files?.[0];
+  if (t.id === "group") { ui.group = t.value; mem.set("group", ui.group); t.blur(); top(); }
+  if (t.id === "filter") { ui.filter = t.value; mem.set("filter", ui.filter); t.blur(); top(); }
+  if (t.id === "us-in") { const a = cur().a, was = a.was || 1, f = +t.value; $("#us-n").value = r2(n("us-n") * was / f); a.was = f; $("#pv").innerHTML = preview(cur().a.id, outUnits()); }
+  if (t.id === "gr-kind" && !val("gr-keep")) $("#gr-keep").value = { nevera: "fresco", congelador: "congelado" }[t.value] || "";
+  if (t.id === "mv-lot") $("#mv-n").value = get("lots", t.value)?.units || 1;
+  if (t.id === "scan-photo" && f) { t.value = ""; cam.readPhoto(f); }
+  if (t.id === "restore" && f) {
+    t.value = ""; let b; try { b = JSON.parse(await f.text()); } catch { }
+    const bad = checkBackup(b); bad ? toast(bad) : open("restore", { data: b });
+  }
+  if (t.id === "photo" && f) {
+    const id = t.dataset.id; t.value = "";
+    try { const u = await shrink(f); write("update", "products", id, { photo: addPhoto(u), off: null }); toast("Foto guardada"); }
+    catch { toast("No se ha podido usar esa foto."); }
   }
 });
-document.addEventListener('change', async e => {
-  const file = e.target.files?.[0]; if (!file) return; e.target.value = '';
-  if (e.target.id === 'scan-photo') return readPhoto(file);
-  if (e.target.id === 'own') { keepForm(); const form = state.form; try { form.propia = await shrink(file); if (state.form === form) productForm(); } catch { mark('foto', false, 'no se pudo leer la foto'); say('No se ha podido usar esa foto.'); } }
-});
-$('#sheet').addEventListener('close', () => { state.form = null; delete $('#body').dataset.id; delete $('#body').dataset.sure; $('#body').innerHTML = ''; document.body.append($('#toast')); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!$('#scan').hidden) camStop(); } else if (!$('#scan').hidden && !$('#sheet').open) camStart(); });
-setup(onCode, t => { $('#scanmsg').textContent = t; });
-start();
+$("#sheet").addEventListener("cancel", e => { e.preventDefault(); back(); });
+$("#sheet").addEventListener("click", e => { if (e.target.id === "sheet" && live()) closeAll(); });
+addEventListener("hashchange", () => { const t = location.hash.slice(1); if (V[t] && t !== ui.tab) go(t); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { if (!$("#scan").hidden) cam.camStop(); } else { paint(); if (!$("#scan").hidden && !$("#scan").classList.contains("nocam")) cam.camStart(); } });
+
+/* ---------- arranque ---------- */
+/* una foto que no carga deja paso al dibujo */
+addEventListener("error", e => { if (e.target.tagName === "IMG" && failed(e.target.src)) { paint(); if (cur() && !live()) e.target.remove(); } }, true);
+if (V[location.hash.slice(1)]) ui.tab = location.hash.slice(1);
+/* lo que se escribe en la pestaña Existencias, para leer la hoja a simple vista */
+const listing = () => [...all("products")].sort(byName).map(p => { const L = lots(p.id), next = L.map(l => l.exp).filter(Boolean).sort()[0]; return [shown(p.name), p.brand, catName(p.category), stock(p.id), p.min || "", next || "", [...new Set((L.length ? L : [p]).map(l => placeName(l.place)))].join(", ")]; });
+sesion.start({ paint, toast, listing });

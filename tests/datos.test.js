@@ -1,59 +1,83 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
-import { TABLES, decode, view } from '../src/registros.js';
-import { Almacen } from '../src/almacen.js';
-import { googleApi } from '../src/api.js';
-import { NetworkError, SessionError, AccessError } from '../src/errores.js';
-import { lookup } from '../src/openfood.js';
-import { current, expected, files } from './version.js';
+globalThis.localStorage = { d: {}, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = v; }, removeItem(k) { delete this.d[k]; } };
+const { TABLES, CELL, table, split } = await import('../src/registros.js');
+const { Almacen } = await import('../src/almacen.js');
+const { googleApi } = await import('../src/api.js');
+const { NetworkError, SessionError, AccessError } = await import('../src/errores.js');
+const D = await import('../src/datos.js'), I = await import('../src/inventario.js'), { lookup, size, hint, gaps } = await import('../src/openfood.js');
+const { current, expected, files } = await import('./version.js');
 
-const user = { email: 'a@example.com', name: 'A' };
-class FakeSheet { constructor() { this.id = 'x'; this.rows = { Productos: [], Movimientos: [], Fotos: [] }; this.fail = null; }
-  async append(items) { if (this.fail === 'antes') { this.fail = null; throw new NetworkError('sin red'); } for (const x of items) this.rows[x.table].push(x.row); if (this.fail === 'despues') { this.fail = null; throw new NetworkError('respuesta perdida'); } }
-  async load() { return structuredClone({ Productos: this.rows.Productos, Movimientos: this.rows.Movimientos, damaged: 0 }); }
-  async photos(from) { this.asked = from; return { rows: this.rows.Fotos.slice(from), count: this.rows.Fotos.length }; } }
+/* hoja simulada: guarda celdas, como la de verdad */
+class FakeSheet {
+  constructor() { this.id = 'x'; this.cells = { Cambios: [TABLES.Cambios], Fotos: [TABLES.Fotos] }; this.fail = null; this.reads = []; }
+  async append(rows) { if (this.fail === 'antes') { this.fail = null; throw new NetworkError('sin red'); } for (const t in rows) this.cells[t].push(...rows[t].map(r => TABLES[t].map(c => r[c] ?? ''))); if (this.fail === 'despues') { this.fail = null; throw new NetworkError('respuesta perdida'); } }
+  async changes(from) { this.reads.push(from); return structuredClone(table('Cambios', this.cells.Cambios[0], this.cells.Cambios.slice(from - 1))); }
+  async photos(from) { this.asked = from; const R = this.cells.Fotos.slice(from + 1); return { count: from + R.length, list: R.map(r => [r[0], r[1]]) }; }
+}
+const user = n => ({ email: n + '@example.com', name: n }), person = (hoja, n = 'a') => new Almacen({ hoja, user: user(n) });
+const as = (a, f) => { D.use(a, () => {}); return f(); };
+const setup = async () => { const hoja = new FakeSheet(), a = person(hoja), b = person(hoja, 'b'); as(a, () => { D.write('set', 'products', 'p', { name: 'Leche' }); I.put('p', 5, '', null); }); await a.sync(); await b.sync(); return { hoja, a, b }; };
+const stock = a => as(a, () => I.stock('p'));
 
 test('dos personas cambian a la vez y no se pierde nada', async () => {
-  const hoja = new FakeSheet(), a = new Almacen({ hoja, user }), id = a.create({ nombre: 'Leche', codigo: '0123', unidades: 5 }); await a.send();
-  const b = new Almacen({ hoja, user: { email: 'b@example.com' } }); await b.refresh();
-  a.move(id, -1); b.move(id, 2); await Promise.all([a.refresh(), b.refresh()]); await a.refresh();
-  assert.equal(a.products[0].stock, 6); assert.equal(b.products[0].stock, 6);
+  const { a, b } = await setup(); as(a, () => I.useOne('p')); as(b, () => I.put('p', 2, '', null)); as(b, () => D.write('update', 'products', 'p', { brand: 'X' })); as(a, () => D.write('update', 'products', 'p', { min: 3 }));
+  await Promise.all([a.sync(), b.sync()]); await a.sync(); await b.sync();
+  assert.equal(stock(a), 6); assert.equal(stock(b), 6); assert.deepEqual(a.get('products', 'p'), { name: 'Leche', brand: 'X', min: 3 }); assert.deepEqual([...a.view.lots], [...b.view.lots]);
+});
+test('gastar lo último los dos a la vez no deja unidades negativas', async () => {
+  const { a, b } = await setup(); as(a, () => I.take('p', 5)); as(b, () => I.take('p', 5)); await a.sync(); await b.sync(); await a.sync(); assert.equal(stock(a), 0); assert.equal(stock(b), 0);
+});
+test('si los dos deshacen lo mismo cuenta una vez', async () => {
+  const { a, b } = await setup(); as(a, () => I.take('p', 2)); await a.sync(); await b.sync();
+  for (const x of [a, b]) as(x, () => { const m = I.movements().find(m => m.type === 'gasto'); assert.equal(I.undo(m.doc, m.id), true); }); await a.sync(); await b.sync(); await a.sync(); assert.equal(stock(a), 5); assert.equal(stock(b), 5);
+});
+test('gastar medio envase, corregir y deshacer', async () => {
+  const { a } = await setup(); as(a, () => { const u = I.take('p', .5); assert.equal(I.stock('p'), 4.5); assert.equal(I.lots('p').length, 2); assert.equal(u(), true); assert.equal(I.stock('p'), 5); assert.equal(I.lots('p').length, 1);
+    const c = I.correct(I.lots('p')[0].id, { units: 9, exp: '2030-01-01' }); assert.equal(I.stock('p'), 9); c(); assert.equal(I.stock('p'), 5); assert.equal(I.lots('p')[0].exp, null); });
+  await a.sync(); const b = person(a.hoja, 'c'); await b.sync(); assert.equal(stock(b), 5);
 });
 test('un guardado cuya respuesta se pierde se repite sin duplicar', async () => {
-  const hoja = new FakeSheet(), a = new Almacen({ hoja, user }); a.create({ nombre: 'Arroz', unidades: 3 }); hoja.fail = 'despues';
-  await assert.rejects(a.send(), NetworkError); assert.equal(a.pending.length, 2); await a.refresh();
-  assert.equal(a.pending.length, 0); assert.equal(hoja.rows.Movimientos.length, 2); assert.equal(a.products.length, 1); assert.equal(a.products[0].stock, 3);
+  const { hoja, a } = await setup(), n = hoja.cells.Cambios.length; as(a, () => I.put('p', 1, '', null)); hoja.fail = 'despues'; await assert.rejects(a.sync(), NetworkError); assert.equal(a.pending, 2); await a.sync(); assert.equal(a.pending, 0); assert.equal(hoja.cells.Cambios.length, n + 2); assert.equal(stock(a), 6);
+  /* reabrir la app con la cola vieja tampoco duplica */
+  as(a, () => I.put('p', 1, '', null)); const queue = [...a.queue.values()].map(x => ({ ...x })), base = structuredClone(a.snapshot()); await a.sync();
+  const c = person(hoja).restore({ base, queue }); await c.sync(); assert.equal(stock(c), 7); assert.equal(hoja.cells.Cambios.length, n + 4);
 });
-test('sin conexión se guarda en la copia y sale después', async () => {
-  const hoja = new FakeSheet(); let kept; const a = new Almacen({ hoja, user, keep: async c => { kept = structuredClone(c); return true; } });
-  hoja.fail = 'antes'; const id = a.create({ nombre: 'Pan', unidades: 1 }); await assert.rejects(a.send());
-  const b = new Almacen({ hoja, user }).restore(kept); assert.equal(b.products[0].stock, 1); b.move(id, 1); await b.send(); assert.equal(hoja.rows.Movimientos.length, 2); assert.equal(b.products[0].stock, 2);
+test('sin conexión se guarda en el móvil y sale después', async () => {
+  const { hoja, a } = await setup(); as(a, () => I.useOne('p')); hoja.fail = 'antes'; await assert.rejects(a.sync());
+  const c = person(hoja).restore({ base: structuredClone(a.snapshot()), queue: structuredClone([...a.queue.values()]) }); assert.equal(stock(c), 4); await c.sync(); assert.equal(stock(c), 4); assert.equal(c.queue.size, 0);
 });
-test('no hay existencias negativas', () => { const a = new Almacen({ hoja: new FakeSheet(), user }), id = a.create({ nombre: 'Sal', unidades: 1 }); assert.equal(a.move(id, -1), true); assert.equal(a.move(id, -1), false); assert.equal(a.products[0].stock, 0); });
+test('solo se lee lo nuevo, y si alguien toca filas a mano se lee todo', async () => {
+  const { hoja, a, b } = await setup(); as(b, () => I.useOne('p')); await b.sync(); hoja.reads = []; await a.sync(); assert.deepEqual(hoja.reads, [4]); assert.equal(stock(a), 4);
+  hoja.cells.Cambios.splice(4, 1); hoja.cells.Cambios.push(['z', '', '', 'Lote', 'sumar', 'q', '', 1, '{mal']); hoja.reads = []; hoja.cells.Cambios.splice(5, 1); hoja.cells.Cambios.push(['z', '', '', 'Lote', 'sumar', 'q', '', 1, '{mal']);
+  await a.sync(); assert.equal(hoja.reads.at(-1), 1); assert.equal(a.damaged, 1);
+});
 test('las fotos propias se piden solo si faltan', async () => {
-  const hoja = new FakeSheet(), a = new Almacen({ hoja, user }); a.create({ nombre: 'Miel', propia: 'data:image/webp;base64,AAAA' }); await a.refresh(); assert.equal(hoja.asked, undefined);
-  const b = new Almacen({ hoja, user }); await b.refresh(); assert.equal(hoja.asked, 0); assert.equal(b.photo(b.products[0]), 'data:image/webp;base64,AAAA');
-  a.create({ nombre: 'Te', propia: 'data:image/webp;base64,BBBB' }); await a.send(); await b.refresh(); assert.equal(hoja.asked, 1); assert.equal(b.photo(b.products[1]), 'data:image/webp;base64,BBBB');
+  const { hoja, a, b } = await setup(), pic = 'data:image/webp;base64,AAAA'; as(a, () => D.write('update', 'products', 'p', { photo: D.addPhoto(pic) })); await a.sync(); assert.equal(hoja.asked, undefined); assert.equal(a.queue.size, 0);
+  await b.sync(); assert.equal(hoja.asked, 0); assert.equal(as(b, () => D.photoUrl(b.get('products', 'p'))), pic);
 });
-test('las filas estropeadas a mano se saltan y una columna que falta se avisa', () => {
-  const p = TABLES.Movimientos, d = decode('Movimientos', [p, ['m1', 'a', 2, '', ''], ['m2', 'a', 'dos', '', ''], [], ['m3', 'a', -1]]); assert.equal(d.rows.length, 2); assert.equal(d.damaged, 1);
-  assert.throws(() => decode('Movimientos', [['id', 'unidades']]), /producto/);
-  assert.equal(view({ Productos: [{ id: 'a', version: 1, nombre: 'X', codigos: '' }, { id: 'a', version: 2, nombre: 'Y', codigos: '' }] })[0].nombre, 'Y');
+test('copia de seguridad: ida y vuelta a otra hoja, con fotos', async () => {
+  const { a } = await setup(); as(a, () => { D.write('update', 'products', 'p', { photo: D.addPhoto('data:image/webp;base64,AAAA') }); I.useOne('p'); }); const b = as(a, () => JSON.parse(JSON.stringify(D.backup()))); assert.equal(D.checkBackup(b), '');
+  const c = person(new FakeSheet()); await c.sync(); as(c, () => { D.write('set', 'products', 'sobra', { name: 'x' }); D.restore(b); }); await c.sync(); const d = person(c.hoja); await d.sync(); assert.equal(stock(d), 4); assert.equal(d.get('products', 'sobra'), undefined); assert.equal(as(d, () => D.photoUrl(d.get('products', 'p'))), 'data:image/webp;base64,AAAA');
+  assert.match(D.checkBackup({ ...b, photos: { x: 'javascript:1' } }), /fotos/); assert.match(D.checkBackup({}), /no es una copia/);
 });
-test('una foto con una dirección ajena no se carga', () => { const a = new Almacen({ hoja: new FakeSheet(), user }); assert.equal(a.photo({ foto: 'https://malo.example/x.jpg' }), ''); assert.equal(a.photo({ foto: 'https://images.openfoodfacts.org/images/products/1/front.200.jpg' }).length > 0, true); });
-test('errores de Google', async () => {
-  const api = (status, body = {}) => googleApi({ getToken: () => 't', wait: async () => {}, fetch: async () => ({ ok: false, status, json: async () => body }) });
-  await assert.rejects(api(401)('u'), SessionError); await assert.rejects(api(404)('u'), AccessError); await assert.rejects(api(503)('u'), NetworkError);
-  await assert.rejects(api(403, { error: { errors: [{ reason: 'userRateLimitExceeded' }] } })('u'), NetworkError); await assert.rejects(api(403, { error: { details: [{ reason: 'SERVICE_DISABLED' }] } })('u'), /activar una API/);
+test('un mes largo de historial se reparte en varias celdas', () => {
+  const items = Object.fromEntries(Array.from({ length: 900 }, (_, i) => ['m' + i, { name: 'x'.repeat(150) }])), parts = split('set', { month: '2030-01', items }); assert.ok(parts.length > 3); assert.ok(parts.every(([, d]) => JSON.stringify(d).length <= CELL)); assert.equal(parts.reduce((n, [, d]) => n + Object.keys(d.items).length, 0), 900);
 });
-test('Open Food Facts: encontrado, no encontrado, ocupado y foto ajena', async () => {
-  const f = (status, d) => ({ fetch: async () => ({ ok: status < 400, status, json: async () => d }) });
-  assert.deepEqual(await lookup('3017620422003', f(200, { status: 1, product: { product_name: 'Nutella', brands: 'Ferrero,Nutella', quantity: '400 g', image_front_small_url: 'https://malo.example/a.jpg', nutriments: { 'energy-kcal_100g': 539 } } })), { nombre: 'Nutella', marca: 'Ferrero', contenido: '400 g', foto: '', kcal: 539 });
-  assert.equal(await lookup('11111111', f(404, { status: 0 })), null); assert.equal(await lookup('../x', f(200, {})), null);
-  await assert.rejects(lookup('22222222', f(429, {})), NetworkError);
+test('una columna que falta se avisa', () => assert.throws(() => table('Cambios', ['id']), /cuando, quien/));
+
+const reply = (status, body = {}) => ({ ok: status < 400, status, json: async () => body });
+test('Google: guardar no se repite solo, leer sí, y cada fallo tiene su mensaje', async () => {
+  let n = 0; const call = (...R) => { n = 0; return googleApi({ getToken: () => 't', wait: async () => {}, fetch: async () => R[Math.min(n++, R.length - 1)] }); };
+  await assert.rejects(call(reply(503))('u', { method: 'POST' }), NetworkError); assert.equal(n, 1); assert.deepEqual(await call(reply(503), reply(200, { a: 1 }))('u'), { a: 1 });
+  await assert.rejects(call(reply(401))('u'), SessionError); await assert.rejects(call(reply(404))('u'), AccessError);
 });
-test('sw.js guarda todos los archivos y su versión está al día', () => {
-  for (const f of readdirSync(new URL('../src/', import.meta.url))) assert.ok(files.includes('src/' + f), 'falta src/' + f);
-  assert.equal(current, expected(), 'ejecuta npm run version');
+test('Open Food Facts', async () => {
+  assert.deepEqual(size('6 x 200 ml'), { content: 1200, measure: 'ml' }); assert.deepEqual(size('33 cl'), { content: 330, measure: 'ml' }); assert.deepEqual(size('una caja'), {}); assert.deepEqual(size('1.000 g'), { content: 1000, measure: 'g' });
+  const x = await lookup('4000000000013', { fetch: async () => reply(200, { status: 1, product: { product_name: 'Tomaten', brands: 'Marca, Otra', quantity: '400 g', categories_tags: ['en:canned-foods', 'en:peeled-tomatoes'], image_front_small_url: 'https://images.openfoodfacts.org/images/products/4/front.200.jpg', nutriments: { 'energy-kcal_100g': 9999 } } }) });
+  assert.equal(x.brand, 'Marca'); assert.equal(x.type, 'conserva'); assert.equal(x.nut.kcal, null); assert.equal(hint('4000000000013'), x); assert.equal(gaps({ brand: 'Mía' }, x, '1').brand, undefined);
+  assert.equal(await lookup('4000000000020', { fetch: async () => reply(404, { status: 0 }) }), null); await assert.rejects(lookup('4000000000037', { fetch: async () => reply(429) }), NetworkError);
+  assert.equal((await lookup('4000000000044', { fetch: async () => reply(200, { product: { product_name: 'a', image_front_small_url: 'https://otra.example/x.jpg' } }) })).img, '');
 });
+test('la lista de sw.js está completa y su versión al día', () => { for (const f of readdirSync(new URL('../src', import.meta.url))) assert.ok(files.includes('src/' + f), f); assert.equal(current, expected()); });

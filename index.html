@@ -12,17 +12,27 @@
 <link rel="icon" href="assets/icon-192.png">
 <link rel="stylesheet" href="app.css">
 </head>
-<body>
-<div id="app"><p class="wait">Abriendo…</p></div>
+<body class="fuera">
+<nav id="tabs" aria-label="Secciones"></nav>
+<div id="page">
+  <header id="top"></header>
+  <div id="sync"></div>
+  <main id="main"><p class="empty">Abriendo la despensa…</p></main>
+</div>
+<button id="fab" data-a="scan" hidden aria-label="Escanear un código"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 9v6M12 9v6M16 9v6"/></svg><span>Escanear</span></button>
+
 <section id="scan" hidden aria-label="Escáner">
-  <div class="cam"><video id="video" playsinline muted></video><i></i><p id="scanmsg" role="status"></p></div>
-  <div class="panel">
-    <label class="btn line">Hacer foto del código<input id="scan-photo" type="file" accept="image/*" capture="environment"></label>
-    <form id="scan-manual"><input id="scan-code" inputmode="numeric" autocomplete="off" placeholder="Escribir el número" aria-label="Número del código de barras"><button class="btn">Buscar</button></form>
-    <button class="btn plain" data-a="closeScan">Cerrar escáner</button>
+  <div class="cam"><video id="video" playsinline muted></video><i></i><button id="torch" data-a="torch" aria-pressed="false" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>Luz</button><p id="scanmsg" role="status"></p></div>
+  <div class="scanpanel">
+    <div class="seg" id="scanmode"></div>
+    <p id="scanhint"></p>
+    <label class="btn">Hacer foto del código<input id="scan-photo" type="file" accept="image/*" capture="environment"></label>
+    <form id="scan-manual"><input id="scan-code" inputmode="numeric" autocomplete="off" placeholder="Escribir el número" aria-label="Número del código de barras"><button class="btn line">Buscar</button></form>
+    <button class="btn plain" data-a="scanClose">Cerrar escáner</button>
   </div>
 </section>
-<dialog id="sheet"><div id="body"></div></dialog>
+
+<dialog id="sheet"><div id="sheetbody"></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="src/app.js"></script>
 </body>
