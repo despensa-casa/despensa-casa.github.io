@@ -10,6 +10,7 @@ import { cfg, KIND, kindOf, contentOf, catName, amount } from "./catalogo.js";
 import { V, TABS, ui } from "./vistas.js";
 import { nav, cur, val, n, money, open, back, closeAll, show, reset, live, fields, hungry, search as feeding, pickList, preview, outUnits, suggestions, whenPlaced } from "./hojas.js";
 import { ic } from "./iconos.js";
+import { families, proposals, refuse, fits, key } from "./familias.js";
 import * as cam from "./lectores.js";
 import { readTable } from "./tabla.js";
 
@@ -133,9 +134,10 @@ const A = {
     const e = cur(), p = get("products", d.id);
     if (e.a.why === "shop") { want(d.id); back(); toast(`${name(d.id)}, en la lista`); }
     if (e.a.why === "code") { write("update", "products", d.id, { codes: [...new Set([...(p.codes || []), e.a.code])] }); nav.stack.pop(); known(d.id); fill(d.id).catch(() => { }); }
+    if (e.a.why === "fam") { nav.stack.pop(); const L = cur().a.ids; if (!L.includes(d.id)) L.push(d.id); show(); }
     if (e.a.why === "ing") { nav.stack.pop(); const L = cur().a.ing, i = L.find(x => x.product === d.id); i ? i.units++ : L.push({ product: d.id, units: 1 }); show(); }
   },
-  takeOff: d => { const x = OFF.hint(d.code); if (!x || cam.find(d.code, all("products")).length) return back(); const id = uid(); write("set", "products", id, { ...OFF.fields(x), ...(x.img ? { photo: x.img, off: d.code } : {}), codes: [d.code], place: null, min: null, notes: "" }); created(id); },
+  takeOff: d => { const x = OFF.hint(d.code); if (!x || cam.find(d.code, all("products")).length) return back(); const id = uid(); write("set", "products", id, { ...OFF.fields(x), ...(x.img ? { photo: x.img, off: d.code } : {}), tipo: fits(OFF.fields(x)) || null, codes: [d.code], place: null, min: null, notes: "" }); created(id); },
   fillOff: async d => { toast("Preguntando a Open Food Facts…"); try { toast(await fill(d.id) ? "Añadido lo que faltaba" : "Open Food Facts no tiene nada nuevo de este producto."); } catch (e) { toast(e.message); } },
   feed: async () => {
     if (feeding.on) return; const P = hungry(), wait = ms => new Promise(r => setTimeout(r, ms)); let busy = 0;
@@ -173,6 +175,8 @@ const A = {
   buyMeal: d => buy([get("meals", d.id)]),
   buyWeek: () => buy(all("meals").filter(m => !m.cooked && m.date >= today() && m.date >= ui.week && m.date <= plus(ui.week, 6))),
   ing: d => { const e = cur(), k = parseInt(d.id), i = e.a.ing[k]; i.units += d.id.endsWith("+") ? 1 : -1; if (i.units <= 0) e.a.ing.splice(k, 1); show(true); },
+  outFamily: d => { const a = cur().a; a.ids = a.ids.filter(id => id !== d.id); show(true); },
+  splitFamily: d => { const f = families().get(d.id), L = f.members.map(p => p.id); nav.stack = nav.stack.filter(e => !/^family(Form)?$/.test(e.n)); L.forEach(id => write("update", "products", id, { tipo: null })); show(); toast(`${f.name}: ya no se ven juntos`, () => { L.forEach(id => write("update", "products", id, { tipo: f.name })); }); },
   delDish: d => { const o = get("dishes", d.id); write("delete", "dishes", d.id); closeAll(); toast("Plato borrado", () => { write("set", "dishes", d.id, o); }); },
   icon: d => { cur().a.icon = d.id; show(true); },
   allow: d => { const L = cur().a.allowed, i = L.indexOf(d.id); i < 0 ? L.push(d.id) : L.splice(i, 1); show(true); },
@@ -184,8 +188,8 @@ const A = {
   ...sesion.actions, leave: () => { closeAll(); return sesion.actions.leave(); },
   sendLink: async d => { const data = { title: "Mi despensa", text: "Entra en la despensa de casa", url: d.link }; if (navigator.share) try { return await navigator.share(data); } catch (e) { if (e.name === "AbortError") return; } await navigator.clipboard.writeText(d.link); toast("Enlace copiado"); },
   csv: () => {
-    const R = [["Producto", "Marca", "Categoría", "Contenido", "Sitio", "Mínimo", "Objetivo", "Códigos", "Unidades", "Fecha", "Tipo de fecha", "Entrada", "Abierto", "Número de lote"]];
-    [...all("products")].sort(byName).forEach(p => { const L = lots(p.id); (L.length ? L : [{ units: 0, place: p.place }]).forEach(l => R.push([shown(p.name), p.brand, catName(p.category), contentOf(p) ? amount(contentOf(p).n, contentOf(p).base) : "", placeName(l.place), p.min || "", p.target || "", (p.codes || []).join(" "), num(l.units), l.exp, l.exp && KIND[kindOf({ ...l, product: p.id })], l.added, l.opened, l.batch])); });
+    const R = [["Producto", "Grupo", "Marca", "Categoría", "Contenido", "Sitio", "Mínimo", "Objetivo", "Códigos", "Unidades", "Fecha", "Tipo de fecha", "Entrada", "Abierto", "Número de lote"]];
+    [...all("products")].sort(byName).forEach(p => { const L = lots(p.id); (L.length ? L : [{ units: 0, place: p.place }]).forEach(l => R.push([shown(p.name), p.tipo, p.brand, catName(p.category), contentOf(p) ? amount(contentOf(p).n, contentOf(p).base) : "", placeName(l.place), p.min || "", p.target || "", (p.codes || []).join(" "), num(l.units), l.exp, l.exp && KIND[kindOf({ ...l, product: p.id })], l.added, l.opened, l.batch])); });
     save(`despensa-${today()}.csv`, csv(R), "Tabla descargada");
   },
   scanMode: d => { mode = d.id; mem.set("mode", mode); scanUI(); },
@@ -206,7 +210,7 @@ const F = {
   async invite() { const email = val("in-email"), b = $("#sheetbody form .btn"); if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Escribe el correo entero."); b.disabled = true; const bad = await sesion.invite(email); if (bad) { b.disabled = false; return toast(bad); } if (cur()?.n === "invite") { nav.stack.pop(); open("invite", { done: email }); } },
   prodForm() {
     const a = cur().a, o = { name: val("pf-name"), category: val("pf-cat") || null, envase: val("pf-envase") || null, place: val("pf-place") || null, min: n("pf-min") || null, codes: [...new Set(val("pf-codes").split(/[,;\s]+/).map(digits).filter(Boolean))], notes: val("pf-notes"),
-      brand: val("pf-brand"), content: n("pf-content") || null, measure: n("pf-content") ? val("pf-measure") : null, target: n("pf-target") || null, pack: Math.round(n("pf-pack")) || null, expKind: val("pf-kind"), keep: val("pf-keep"), openDays: Math.round(n("pf-open")) || null,
+      tipo: val("pf-tipo") || null, brand: val("pf-brand"), content: n("pf-content") || null, measure: n("pf-content") ? val("pf-measure") : null, target: n("pf-target") || null, pack: Math.round(n("pf-pack")) || null, expKind: val("pf-kind"), keep: val("pf-keep"), openDays: Math.round(n("pf-open")) || null,
       prep: val("pf-prep"), prepMin: n("pf-time") || null, water: n("pf-water") || null, nut: { kcal: money("pf-kcal"), fat: money("pf-fat"), carb: money("pf-carb"), prot: money("pf-prot") } };
     if (!o.name) return toast("Escribe el nombre del producto.");
     if (o.target && o.min && o.target < o.min) return toast("La cantidad objetivo no puede ser menor que el mínimo.");
@@ -252,6 +256,18 @@ const F = {
     }
     if (items.length) record(items, { store: val("st-store"), total: money("st-total") });
     closeAll(); toast(many(k, "producto guardado", "productos guardados") + " en el almacén");
+  },
+  /* juntar solo cambia el nombre común de cada ficha */
+  families() {
+    const a = cur().a, skip = new Set(a.skip), G = proposals(), yes = G.filter(g => !skip.has(g.key)), ids = yes.flatMap(g => g.members.map(p => p.id));
+    refuse(G.filter(g => skip.has(g.key)), yes); yes.forEach(g => g.members.forEach(p => write("update", "products", p.id, { tipo: g.name }))); a.skip = null; closeAll(); paint();
+    toast(yes.length ? `${many(yes.length, "grupo junto", "grupos juntos")}` : "Nada que juntar. Puedes cambiarlo en Ajustes", yes.length ? () => { ids.forEach(id => write("update", "products", id, { tipo: null })); } : null);
+  },
+  familyForm() {
+    const a = cur().a, t = val("ff-name"), P = a.ids.filter(id => get("products", id)), was = a.id ? families().get(a.id).members.map(p => p.id) : []; if (!t) return toast("Escribe un nombre para el grupo.");
+    if (P.length < 2) return toast("Un grupo necesita dos productos o más.");
+    was.filter(id => !P.includes(id)).forEach(id => write("update", "products", id, { tipo: null })); P.filter(id => get("products", id).tipo !== t).forEach(id => write("update", "products", id, { tipo: t }));
+    nav.stack.pop(); if (cur()?.n === "family") cur().a.id = key(t); show(); toast("Grupo guardado");
   },
   purchase() { write("update", "purchases", cur().a.id, { store: val("pu-store"), date: val("pu-date") || today(), total: money("pu-total") }); back(); toast("Cambios guardados"); },
   quickDish() { const t = val("qd-name"); if (!t) return toast("Escribe el nombre del plato."); const id = uid(); write("set", "dishes", id, { name: t, category: "", notes: "", ingredients: [] }); A.plan({ id }); },

@@ -4,7 +4,7 @@
    - Las unidades de un lote se guardan como sumas y restas, no como total: dos personas a la vez no se pisan.
 
    settings/reserva  umbrales y prioridades de avisos      settings/vistos  avisos pospuestos: {until, ids}
-   products/{id}   name, brand, category, place, min, target, pack, codes[], notes, photo (hoja:<id> o dirección de Open Food Facts), off (código del que salió la foto),
+   products/{id}   name, tipo (nombre común para ver juntas varias marcas de lo mismo), brand, category, place, min, target, pack, codes[], notes, photo (hoja:<id> o dirección de Open Food Facts), off (código del que salió la foto),
                    content, measure, envase (cómo se dibuja; vacío = automático), expKind (pref|cad), keep, openDays, prep, prepMin, water (ml), nut{kcal,fat,carb,prot} por 100 g o ml
    lots/{id}       product, place, units, exp, added, kind (pref|cad), batch, opened (fecha en que se abrió), reserved (apartado). Al agotarse desaparece
    movements/{mes_equipo_n}  month, items{ id: {at, by, type, product, name, units, from, to, lots, undone} }

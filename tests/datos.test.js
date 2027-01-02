@@ -94,3 +94,14 @@ test('leer la tabla de nutrición de las líneas de una foto', async () => {
   assert.equal(read('Brennwert 1046 kJ / 250 kcal', 'Fett 10 g', 'Kohlenhydrate 75 g', 'Eiweiß 10 g').ok, false);
   assert.deepEqual(read('Zutaten: Wasser, Salz'), { kcal: null, fat: null, carb: null, prot: null, ok: false });
 });
+test('juntar marcas de lo mismo', async () => {
+  const F = await import('../src/familias.js'); let P = []; D.use({ all: c => c === 'products' ? P : [], get: () => undefined, photos: new Map() }, () => { });
+  const g = name => F.guess({ name });
+  assert.equal(g('Weizenmehl Type 405 2 kg'), 'Harina 405'); assert.equal(g('Mehl Typ 405'), 'Harina 405'); assert.equal(g('Weizenmehl Type 550'), 'Harina 550'); assert.equal(g('Dinkelmehl Type 630'), 'Harina de espelta 630'); assert.equal(g('Backmehl mit Backpulver Typ 405'), 'Harina leudante'); assert.equal(g('Maismehl'), '');
+  assert.equal(g('Spaghetti Nr. 5'), 'Espaguetis'); assert.equal(g('Delikatess Mayonnaise'), 'Mayonesa'); assert.equal(g('Gewürzgurken'), 'Pepinillos'); assert.equal(g('Bananas'), ''); assert.equal(g('Erbsen Eintopf'), ''); assert.equal(g('Kichererbsen'), 'Garbanzos');
+  P = [{ id: 'a', name: 'Spaghetti', brand: 'Una' }, { id: 'b', name: 'Espaguetis n.º 5', brand: 'Otra' }, { id: 'c', name: 'Penne', brand: 'Una' }, { id: 'd', name: 'Galletas Una 200 g', brand: 'Una' }, { id: 'e', name: 'Galletas', brand: 'Otra' }];
+  assert.deepEqual(F.proposals().map(x => [x.name, x.members.map(p => p.id).join()]), [['Espaguetis', 'a,b'], ['Galletas Una 200 g', 'd,e']]); assert.equal(F.families().size, 0);
+  P = P.map(p => 'ab'.includes(p.id) ? { ...p, tipo: p.id === 'a' ? 'Espaguetis' : ' espaguetis' } : p).concat({ id: 'f', name: 'Spaghetti Vollkorn' }, { id: 'g', name: 'Spaghetti 1 kg' });
+  assert.deepEqual(F.siblings(P[0]).map(p => p.id), ['b']); assert.equal(F.kinds(F.familyOf(P[0])), '2 marcas'); assert.deepEqual(F.proposals().find(x => x.grows).members.map(p => p.id), ['g']); assert.equal(F.fits({ name: 'Spaghettini' }), 'Espaguetis');
+  assert.deepEqual(F.gather(P).map(x => x.members.length), [2, 1, 1, 1, 1, 1]);
+});
