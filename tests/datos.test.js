@@ -118,3 +118,12 @@ test('un solo mínimo para todas las marcas de un grupo', async () => {
   a.write('set', 'shopping', 'a', { product: 'a', units: 1, cart: false, any: true }); assert.deepEqual(R.suggested(), []); assert.equal(itemName(a.get('shopping', 'a')), 'Pasta');
   a.write('delete', 'products', 'b'); a.write('delete', 'lots', 'lb'); assert.equal(F.rule(p('a')).min, 10); assert.equal(R.level(p('a')), 3);
 });
+test('empezar de cero deja categorías, sitios y platos', async () => {
+  const make = () => { const a = new Almacen({ hoja: new FakeSheet(), user: { name: 'x', email: 'x' } }); D.use(a, () => { }); const w = (c, id, d) => a.write('set', c, id, d); w('products', 'p', { name: 'P', codes: [], min: 2 }); w('lots', 'l', { product: 'p', units: 3, place: 's' }); w('categories', 'c', { name: 'C' }); w('places', 's', { name: 'S' }); w('shopping', 'p', { product: 'p', units: 1 }); w('dishes', 'd', { name: 'D', ingredients: [{ product: 'p', units: 1 }] }); w('meals', 'm', { dish: 'd', date: '2027-01-01' }); w('movements', 'h', { items: {} }); w('purchases', 'k', { date: '2027-01-01', items: {} }); w('settings', 'grupos', { x: { min: 1 } }); w('settings', 'reserva', { every: 9 }); return a; };
+  const left = a => Object.fromEntries(Object.entries(a.view).map(([c, M]) => [c, [...M.keys()].join()]));
+  let a = make(), was = JSON.stringify(D.backup().data), undo = D.wipe('productos');
+  assert.deepEqual(left(a), { products: '', lots: '', categories: 'c', places: 's', shopping: '', dishes: 'd', meals: 'm', purchases: '', movements: '', settings: 'reserva' }); assert.deepEqual(a.get('dishes', 'd').ingredients, []);
+  await a.sync(); const b = new Almacen({ hoja: a.hoja, user: { name: 'y', email: 'y' } }); await b.sync(); assert.deepEqual(left(b), left(a));
+  undo(); const sort = s => Object.fromEntries(Object.entries(JSON.parse(s)).map(([c, o]) => [c, Object.fromEntries(Object.entries(o).sort())])); assert.deepEqual(sort(JSON.stringify(D.backup().data)), sort(was));
+  a = make(); D.wipe('existencias'); assert.equal(a.get('products', 'p').min, 2); assert.equal(a.view.lots.size, 0); assert.equal(a.view.shopping.size, 1); assert.equal(a.view.purchases.size, 1); assert.equal(a.view.movements.size, 0);
+});

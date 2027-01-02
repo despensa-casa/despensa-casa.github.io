@@ -1,7 +1,7 @@
 /* Arranque, navegación y acciones: une los datos con las pantallas. */
 import * as OFF from "./openfood.js";
 import * as sesion from "./sesion.js";
-import { get, all, write, ready, backup, checkBackup, restore, addPhoto, failed } from "./datos.js";
+import { get, all, write, ready, backup, checkBackup, restore, wipe, addPhoto, failed } from "./datos.js";
 import { $, h, uid, num, many, unid, digits, shown, today, plus, plusM, mem, csv, byName, r2 } from "./util.js";
 import { lots, stock, take, useOne, available, openPack, warn, put, move, setAside, rotate, correct, discard, removeProduct, undo, expired, placeName, movements } from "./inventario.js";
 import { gap, suggested, refill, short, alerts, hide, ALERTS, heads, usual, title } from "./reservas.js";
@@ -186,6 +186,8 @@ const A = {
   delGroup: d => { const o = get(d.c, d.id); write("delete", d.c, d.id); back(); toast(`${o.name}, borrado`, () => { write("set", d.c, d.id, o); }); },
   backup: () => save(`despensa-copia-${today()}.json`, JSON.stringify(backup()), "Copia descargada"),
   restore: () => { const b = cur().a.data; closeAll(); try { restore(b); toast("Copia cargada"); } catch { toast("Esta copia no se ha podido cargar entera."); } top(); },
+  wipeCopy: () => { A.backup(); cur().a.saved = true; show(true); },
+  wipe: () => { const { mode, saved } = cur().a; if (!mode || !saved) return; const u = wipe(mode); closeAll(); go(mode === "productos" ? "inicio" : "despensa"); if (mode !== "productos") { ui.view = "todo"; ui.filter = "todos"; top(); } toast(mode === "productos" ? "Productos borrados. Ya puedes empezar a escanear" : "Unidades a cero. Ya puedes meter lo que tengas", u); },
   torch: async () => { if (!await cam.torch()) toast("Este móvil no deja encender la luz desde aquí."); },
   ...sesion.actions, leave: () => { closeAll(); return sesion.actions.leave(); },
   sendLink: async d => { const data = { title: "Mi despensa", text: "Entra en la despensa de casa", url: d.link }; if (navigator.share) try { return await navigator.share(data); } catch (e) { if (e.name === "AbortError") return; } await navigator.clipboard.writeText(d.link); toast("Enlace copiado"); },

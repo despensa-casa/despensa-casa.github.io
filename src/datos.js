@@ -51,3 +51,18 @@ export function restore(b) {
   }
   onWrite();
 }
+
+/* ---------- empezar de cero ---------- */
+/* productos: se borran con todo lo que habla de ellos. existencias: las fichas se quedan. Categorías, sitios, platos y comidas no se borran nunca */
+const WIPE = { productos: ['shopping', 'lots', 'movements', 'purchases', 'products'], existencias: ['lots', 'movements'] };
+/** Devuelve cómo volver atrás. */
+export function wipe(mode) {
+  const back = [], kill = (c, id) => { const d = A.get(c, id); back.push(() => A.write('set', c, id, d)); A.write('delete', c, id); };
+  if (mode === 'productos') {
+    for (const { id, ingredients } of all('dishes')) if (ingredients?.length) { back.push(() => A.write('update', 'dishes', id, { ingredients })); A.write('update', 'dishes', id, { ingredients: [] }); }
+    for (const id of ['grupos', 'vistos']) if (A.get('settings', id)) kill('settings', id);
+  }
+  for (const c of WIPE[mode]) for (const id of [...A.view[c].keys()]) kill(c, id);
+  onWrite();
+  return () => { back.reverse().forEach(f => f()); onWrite(); };
+}

@@ -1,6 +1,6 @@
 // Guarda el código de la app y las fotos de Open Food Facts que ya se han visto, nunca respuestas de Google. Se abre con lo guardado; una versión nueva se descarga entera mientras tanto.
 // VERSION sale del contenido de FILES. Al cambiar un archivo, «npm run version» la renueva: sin eso el cambio no llega a nadie.
-const VERSION = '39101ce6dbf47948', CACHE = `almacen-web-${VERSION}`, PHOTOS = 'fotos-off', MOST = 600, READER = 'lector-tesseract-7.0.0';
+const VERSION = '606db687b4fda5ff', CACHE = `almacen-web-${VERSION}`, PHOTOS = 'fotos-off', MOST = 600, READER = 'lector-tesseract-7.0.0';
 const FILES = ['./', 'app.css', 'manifest.webmanifest', 'privacidad.html', 'assets/baloo2.woff2', 'assets/icon-192.png', 'assets/icon-512.png', 'src/almacen.js', 'src/api.js', 'src/app.js', 'src/catalogo.js', 'src/compras.js', 'src/config.js', 'src/copia.js', 'src/datos.js', 'src/envases.js', 'src/errores.js', 'src/familias.js', 'src/google.js', 'src/hoja.js', 'src/hojas.js', 'src/iconos.js', 'src/inventario.js', 'src/lectores.js', 'src/nutricion.js', 'src/openfood.js', 'src/registros.js', 'src/reservas.js', 'src/sesion.js', 'src/tabla.js', 'src/util.js', 'src/vistas.js', 'vendor/zxing-0.21.3.min.js'];
 const at = f => new URL(f, self.registration.scope).href, KNOWN = new Set(FILES.map(at));
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))); });
