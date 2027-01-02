@@ -6,7 +6,7 @@
 --papel:light-dark(#f8fefd,#dbe9e6);--borde:light-dark(#7fb5b0,#5e8f8a);--tapa:#ff8a5c;--metal:light-dark(#dbe4e6,#aebfc0);--marca:light-dark(#173b3f,#e8f5f2);--madera:#d9a679;--canto:#b98352;
 --g:light-dark(#1b9a59,#35b873);--y:light-dark(#e2ac0c,#e8b931);--o:light-dark(#ea7327,#f08544);--r:light-dark(#cf3434,#ec5c5c);--n:light-dark(#9aa7b4,#6d7d8d);--k:light-dark(#33475c,#a9bacb);
 --tg:light-dark(#0f6e3e,#5fd197);--ty:light-dark(#7a5a00,#eec95a);--to:light-dark(#a5470b,#f79a62);--tr:light-dark(#b32424,#ff8a8a)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=light]{color-scheme:only light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16.5px/1.35 Baloo,system-ui,sans-serif;font-variant-numeric:tabular-nums;display:flex;flex-direction:column-reverse;overflow:hidden;-webkit-tap-highlight-color:transparent}

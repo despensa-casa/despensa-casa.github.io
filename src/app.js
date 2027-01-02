@@ -199,6 +199,7 @@ const A = {
     [...all("products")].sort(byName).forEach(p => { const L = lots(p.id); (L.length ? L : [{ units: 0, place: p.place }]).forEach(l => R.push([shown(p.name), p.tipo, p.brand, catName(p.category), contentOf(p) ? amount(contentOf(p).n, contentOf(p).base) : "", placeName(l.place), rule(p).min || "", rule(p).target || "", (p.codes || []).join(" "), num(l.units), l.exp, l.exp && KIND[kindOf({ ...l, product: p.id })], l.added, l.opened, l.batch])); });
     save(`despensa-${today()}.csv`, csv(R), "Tabla descargada");
   },
+  theme: d => { window.tema.set(d.id); show(); },
   scanMode: d => { mode = d.id; mem.set("mode", mode); scanUI(); },
   scanClose
 };

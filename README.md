@@ -17,6 +17,7 @@ App del almacén de casa: web instalable, sin framework ni compilación, con los
 | `src/registros.js` | Modelo de la hoja y cómo se aplica cada cambio |
 | `src/hoja.js`, `src/api.js` | Google Sheets y Drive |
 | `src/sesion.js`, `src/google.js` | Entrar, abrir la hoja, invitar y mantenerla al día |
+| `src/tema.js` | Claro, oscuro o como el móvil (se guarda en cada móvil) |
 | `src/familias.js` | Lo mismo de varias marcas, junto: grupos y propuestas según el nombre; y qué hay parecido a lo recién escaneado (`similar`) |
 | `src/copia.js` | Copia en el móvil, para abrir sin conexión |
 | `src/tabla.js`, `src/nutricion.js` | Leer la tabla nutricional de una foto, en el propio móvil |
