@@ -1,6 +1,7 @@
 /* Familias: el mismo producto de marcas o tamaños distintos, que se ve junto y se lleva por separado.
-   Solo es un nombre común en cada ficha (products.tipo). Nunca toca existencias, lotes, mínimos ni listas. */
-import { all } from "./datos.js";
+   Es un nombre común en cada ficha (products.tipo). El mínimo y el objetivo son de todo el grupo, da igual la marca: settings/grupos.
+   Nunca toca existencias ni lotes. */
+import { all, get, write } from "./datos.js";
 import { mem, plain, shown } from "./util.js";
 
 export const key = s => plain(s).replace(/\s+/g, " ").trim();
@@ -26,6 +27,20 @@ export function gather(list) {
   for (const p of list) { const f = familyOf(p), k = f ? "f:" + f.key : "p:" + p.id; out.has(k) ? out.get(k).members.push(p) : out.set(k, f ? { family: f, name: f.name, members: [p] } : { product: p, name: shown(p.name), members: [p] }); }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" }));
 }
+
+/** Todos los que cuentan para el mismo mínimo: su familia, o él solo. */
+export const team = p => familyOf(p)?.members || [p];
+const kept = k => { const d = get("settings", "grupos"); return k && d && Object.hasOwn(d, k) ? d[k] : null; };
+/** Clave del grupo que pone el mínimo de un producto, o "" si lo pone él. */
+export const ruled = tipo => { const k = key(tipo); return k && (families().has(k) || kept(k)) ? k : ""; };
+/** { min, target } que valen para un producto. Mientras nadie ponga el del grupo, es la suma de los que tenía cada marca. */
+export function rule(p) {
+  const k = ruled(p?.tipo); if (!k) return { min: p?.min || null, target: p?.target || null };
+  const own = kept(k); if (own) return { min: own.min || null, target: own.target || null };
+  const M = families().get(k).members, add = f => M.reduce((s, x) => s + (f(x) || 0), 0) || null, min = add(x => x.min);
+  return { min, target: M.some(x => x.target) ? add(x => Math.max(x.min || 0, x.target || 0)) : null };
+}
+export const setRule = (k, { min, target }) => write("merge", "settings", "grupos", { [k]: { min: min || null, target: target || null } });
 
 /* ---------- propuestas ---------- */
 /* [nombre, lo que tiene que decir, lo que no]. Gana la primera. Junta por lo que es, sin mirar marca, tamaño ni corte; los sabores (té, sopas, muesli) no se proponen */

@@ -3,7 +3,7 @@
    - Una fila repetida (mismo id) cuenta una vez: reenviar un guardado dudoso no duplica nada.
    - Las unidades de un lote se guardan como sumas y restas, no como total: dos personas a la vez no se pisan.
 
-   settings/reserva  umbrales y prioridades de avisos      settings/vistos  avisos pospuestos: {until, ids}
+   settings/reserva  umbrales y prioridades de avisos      settings/grupos  mínimo y objetivo de cada grupo: {clave: {min, target}}      settings/vistos  avisos pospuestos: {until, ids}
    products/{id}   name, tipo (nombre común para ver juntas varias marcas de lo mismo), brand, category, place, min, target, pack, codes[], notes, photo (hoja:<id> o dirección de Open Food Facts), off (código del que salió la foto),
                    content, measure, envase (cómo se dibuja; vacío = automático), expKind (pref|cad), keep, openDays, prep, prepMin, water (ml), nut{kcal,fat,carb,prot} por 100 g o ml
    lots/{id}       product, place, units, exp, added, kind (pref|cad), batch, opened (fecha en que se abrió), reserved (apartado). Al agotarse desaparece
@@ -11,7 +11,7 @@
    purchases/{id}  date, store, total, items{ id: {product, name, units, price} }
    places/{id}     name, icon, parent, kind, keep, capacity, capUnit (ud|kg|l), allowed[categorías], state, notes
    categories/{id} name, icon, parent, expKind, keep     lo que un producto no indica lo toma de aquí
-   shopping/{id}   product|null, name, units, cart
+   shopping/{id}   product|null, name, units, cart, any (vale cualquier marca del grupo)
    dishes/{id}     name, category, notes, ingredients[{product, units}]
    meals/{id}      date, slot, dish, cooked */
 import { AppError } from './errores.js';

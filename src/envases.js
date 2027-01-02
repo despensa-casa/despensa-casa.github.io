@@ -4,6 +4,7 @@ import { get } from "./datos.js";
 import { h, plain } from "./util.js";
 import { stock } from "./inventario.js";
 import { level, goal } from "./reservas.js";
+import { rule } from "./familias.js";
 import { chain } from "./catalogo.js";
 
 /* forma: [nombre, contorno, de dónde a dónde se llena, etiqueta [x, y, lado], detalles por encima] */
@@ -76,8 +77,8 @@ function look(p) {
 }
 /* key distingue dos dibujos del mismo producto en una pantalla; full, para los iconos pequeños, no mira el nivel */
 export function envase(p, cls = "env", { key = "", full = false } = {}) {
-  const { shape, dib, tint } = look(p), [, J, y0, y1, lab, over] = S[shape], want = full ? 0 : goal(p), k = full ? 1 : want ? Math.min(1, level(p) / want) : stock(p.id) ? 1 : 0, top = y1 - (y1 - y0) * k, id = h(`e${cls}${key}${p.id || ""}`), art = G[dib] || "";
-  const min = want && p.min ? y1 - (y1 - y0) * Math.min(1, p.min / want) : 0;
+  const { shape, dib, tint } = look(p), [, J, y0, y1, lab, over] = S[shape], want = full ? 0 : goal(p), k = full ? 1 : !stock(p.id) ? 0 : want ? Math.min(1, level(p) / want) : 1, top = y1 - (y1 - y0) * k, id = h(`e${cls}${key}${p.id || ""}`), art = G[dib] || "";
+  const least = want && rule(p).min, min = least ? y1 - (y1 - y0) * Math.min(1, least / want) : 0;
   const tag = !lab || !art ? "" : lab[3] === 3 ? [0, 24, 46].map(x => `<g transform="translate(${lab[0] + x} ${lab[1]}) scale(.95)">${art}</g>`).join("") : lab[3] ? `<g transform="translate(${lab[0]} ${lab[1]}) scale(${lab[2] / 40})">${art}</g>` : `<rect x="${lab[0]}" y="${lab[1]}" width="${lab[2]}" height="${lab[2]}" rx="8" fill="#fff"/><g transform="translate(${lab[0] + lab[2] * .1} ${lab[1] + lab[2] * .1}) scale(${lab[2] * .8 / 40})">${art}</g>`;
   return `<svg class="${cls}${full || stock(p.id) ? "" : " vacio"}" viewBox="0 0 100 120" aria-hidden="true">${lab?.[3] ? tag : ""}<clipPath id="${id}"><path d="${J}"/></clipPath><path d="${J}" fill="var(--papel)"/>${k ? `<path clip-path="url(#${id})" d="M0 ${top.toFixed(1)}${k < 1 ? "q12-4 25 0t25 0 25 0 25 0" : "h100"}V120H0z" fill="${tint}"/>` : ""}<path d="${J}" fill="none" stroke="var(--borde)" stroke-width="2.500" stroke-linejoin="round"/>${over}${lab?.[3] ? "" : tag}${min ? `<path clip-path="url(#${id})" d="M0 ${min.toFixed(1)}h100" stroke="var(--marca)" stroke-width="3" stroke-dasharray="6 4"/>` : ""}</svg>`;
 }

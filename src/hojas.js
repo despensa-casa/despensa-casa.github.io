@@ -5,13 +5,13 @@ import { inviteLink } from "./sesion.js";
 import { sheetUrl } from "./hoja.js";
 import { $, h, num, eur, many, unid, plain, shown, byName, today, plus, plusM, local, date, cap, r2 } from "./util.js";
 import { lots, stock, available, aside, newer, tone, dueText, expired, movements, usedLately, inside } from "./inventario.js";
-import { state, level, goal, spare, surplus, lasts, alerts, ALERTS, PRIO, prioOf, LEVELS } from "./reservas.js";
+import { state, level, goal, spare, surplus, lasts, alerts, ALERTS, PRIO, prioOf, LEVELS, heads } from "./reservas.js";
 import { cfg, KIND, KEEP, PREP, PLACE, STATE, NUT, MEASURES, contentOf, amount, pathName, placeName, catName, productKind, keepOf, kindOf, inherit, misfit, guessContent, guessKeep } from "./catalogo.js";
-import { inList, itemName, missing, totalOf, itemsOf, stores, prices } from "./compras.js";
+import { inList, itemName, anyOf, missing, totalOf, itemsOf, stores, prices } from "./compras.js";
 import { ic, iconOf, CHOICES } from "./iconos.js";
 import { hint, fields as offFields, CREDIT } from "./openfood.js";
 import { ui, icon, round, row, seg, statusLine, matches, moveRow } from "./vistas.js";
-import { families, familyOf, siblings, proposals, refused, fits, kinds } from "./familias.js";
+import { families, familyOf, siblings, proposals, refused, fits, kinds, rule, ruled, team } from "./familias.js";
 
 export const nav = { stack: [] };
 export const cur = () => nav.stack.at(-1);
@@ -33,13 +33,13 @@ const lotName = l => `${l.reserved ? "Apartado. " : ""}${l.opened ? "Abierto. " 
 
 /* dibujo de lo que queda: lo que cubre el mínimo, lo libre y lo que sale */
 export function preview(pid, out) {
-  const s = level({ ...get("products", pid), id: pid }), all_ = stock(pid), min = get("products", pid)?.min || 0, rest = Math.max(0, r2(s - out)), o = Math.min(out, s);
+  const s = level({ ...get("products", pid), id: pid }), all_ = stock(pid), min = rule(get("products", pid)).min || 0, kin = familyOf(get("products", pid)) ? " entre todas las marcas" : "", rest = Math.max(0, r2(s - out)), o = Math.min(out, s);
   if (!s) return out > all_ ? `<p class="msg r">${ic("aviso")}Solo hay ${num(all_)}.</p>` : "";
   const keep = Math.min(min, rest), free = r2(rest - keep), whole = [s, min, o].every(Number.isInteger) && s <= 40;
   const draw = whole ? `<div class="cans">${[["k", keep], ["free", free], ["out", o]].map(([c, k]) => `<i class="${c}"></i>`.repeat(k)).join("")}</div>` : `<div class="cinta">${[["k", keep], ["free", free], ["out", o]].map(([c, k]) => k ? `<i class="${c}" style="flex:${k}"></i>` : "").join("")}</div>`;
   const leg = [min && ["k", `${num(keep)} del mínimo`], free && ["free", many(free, "libre", "libres")], o && ["out", many(o, "sale", "salen")]].filter(Boolean);
   const gap = r2(min - rest);
-  return draw + `<div class="leg">${leg.map(([c, t]) => `<span><i class="${c}"></i>${t}</span>`).join("")}</div>` + (out > all_ ? `<p class="msg r">${ic("aviso")}Solo hay ${num(all_)}.</p>` : !min ? "" : gap > 0 ? `<p class="msg o">${ic("compra")}${rest === 1 ? "Quedará 1" : `Quedarán ${num(rest)}`}, ${gap === 1 ? "falta 1" : `faltan ${num(gap)}`} para el mínimo.</p>` : `<p class="msg g">${ic("ok")}${rest === 1 ? "Quedará 1" : `Quedarán ${num(rest)}`}. El mínimo no se toca.</p>`);
+  return draw + `<div class="leg">${leg.map(([c, t]) => `<span><i class="${c}"></i>${t}</span>`).join("")}</div>` + (out > all_ ? `<p class="msg r">${ic("aviso")}Solo hay ${num(all_)}.</p>` : !min ? "" : gap > 0 ? `<p class="msg o">${ic("compra")}${rest === 1 ? "Quedará 1" : `Quedarán ${num(rest)}`}${kin}, ${gap === 1 ? "falta 1" : `faltan ${num(gap)}`} para el mínimo.</p>` : `<p class="msg g">${ic("ok")}${rest === 1 ? "Quedará 1" : `Quedarán ${num(rest)}`}${kin}. El mínimo no se toca.</p>`);
 }
 
 /* lo escrito en "Gastar", pasado a envases */
@@ -86,8 +86,8 @@ ${field("pf-tipo", "Se ve junto a <small>lo mismo de otras marcas</small>", p.ti
 ${select("pf-envase", "Envase <small>cómo se dibuja</small>", ENVASE, p.envase, `Automático: ${ENVASE[autoEnvase(p)].toLowerCase()}`)}
 <label class="f">Sitio habitual<select id="pf-place">${placeOpts(p.place)}</select></label>
 <div class="par">${number("pf-content", "Contenido de un envase", p.content || "")}${select("pf-measure", "Medida", Object.fromEntries(Object.entries(MEASURES).map(([k, m]) => [k, m[0]])), p.measure || "g")}</div>
-${stepper("pf-min", p.min || 0, "Mínimo en casa <small>(0 = no avisar)</small>")}
-<div class="par">${number("pf-target", "Objetivo <small>hasta dónde reponer</small>", p.target)}${number("pf-pack", "Se compra de <small>en paquetes de</small>", p.pack)}</div>
+${ruled(p.tipo) ? `<p class="note">El mínimo y el objetivo son de todo el grupo «${h(familyOf({ tipo: p.tipo })?.name || p.tipo)}», da igual la marca.</p>` : ""}${stepper("pf-min", rule(p).min || 0, `Mínimo ${ruled(p.tipo) ? "del grupo" : "en casa"} <small>(0 = no avisar)</small>`)}
+<div class="par">${number("pf-target", "Objetivo <small>hasta dónde reponer</small>", rule(p).target)}${number("pf-pack", "Se compra de <small>en paquetes de</small>", p.pack)}</div>
 <label class="f">Códigos de barras <small>separados por comas</small><input id="pf-codes" inputmode="text" autocomplete="off" value="${h((p.codes || []).join(", "))}"></label>
 <details id="pf-d1"><summary>Conservación y fechas</summary>${select("pf-kind", "Qué fecha lleva", KIND, p.expKind, inherited("expKind", KIND, p))}${select("pf-keep", "Dónde se conserva", KEEP, p.keep, inherited("keep", KEEP, p))}${number("pf-open", "Días que aguanta abierto", p.openDays)}</details>
 <details id="pf-d2"><summary>Preparación</summary>${select("pf-prep", "Cómo se prepara", PREP, p.prep, "Sin indicar")}<div class="par">${number("pf-time", "Minutos", p.prepMin)}${number("pf-water", "Agua por envase, ml", p.water)}</div></details>
@@ -109,10 +109,15 @@ ${stepper("pf-min", p.min || 0, "Mínimo en casa <small>(0 = no avisar)</small>"
 <button class="btn top" data-a="takeOff" data-code="${h(a.code)}">Sí, añadirlo</button><button class="btn line top" data-a="swap" data-n="prodForm" data-code="${h(a.code)}">Cambiar algo antes</button>${link}<p class="note credito">${CREDIT}. Compruébalo con el envase.</p>`;
     return head("Código nuevo") + (x === undefined && !a.off ? `<p role="status">Buscando el ${h(a.code)} en Open Food Facts…</p>` : `<p>El ${h(a.code)} no está en ningún producto${a.off ? ", y ahora no se puede consultar Open Food Facts" : " ni en Open Food Facts"}.</p>`) + `<button class="btn top" data-a="swap" data-n="prodForm" data-code="${h(a.code)}">Crear producto</button>${link}`; },
   which(a) { return head("¿Cuál de ellos?") + `<p class="note">Este código está en varios productos.</p>` + a.ids.split(",").map(id => get("products", id) && `<button class="fila" data-a="which" data-id="${h(id)}"><span class="t">${h(shown(get("products", id).name))}<small>Quedan ${num(stock(id))}</small></span>${ic("der")}</button>`).filter(Boolean).join(""); },
+  /* el mínimo es del grupo, pero lo que entra es de una marca */
+  brand(a) {
+    const s = get("shopping", a.id), f = s && anyOf(s); if (!f) return null;
+    return head("¿Qué marca has traído?") + `<p>${h(f.name)}, ${unid(s.units)}.</p>${brands(s).map(p => `<button class="fila" data-a="arrive" data-id="${h(a.id)}" data-as="${h(p.id)}">${icon(p)}<span class="t">${h(brandName(p))}<small>Quedan ${num(stock(p.id))}</small></span>${ic("der")}</button>`).join("")}<p class="note">¿Es una marca nueva, o has traído de varias? Cierra esto y escanea cada una con «Meter».</p>`;
+  },
   store() {
     const C = all("shopping").filter(s => s.cart), P = C.filter(s => get("products", s.product)), X = C.filter(s => !P.includes(s)); if (!C.length) return null;
     return head("Guardar lo comprado") + `<p>Revisa cuántas has traído. Fecha, precio y tienda son opcionales.</p><form data-f="store"><div class="par"><label class="f">Tienda<input id="st-store" list="stores" maxlength="60" autocomplete="off"></label><label class="f">Total del ticket, €<input id="st-total" type="number" inputmode="decimal" step="any" min="0"></label></div>${storeList()}
-${P.map(s => `<fieldset class="lote"><legend>${h(itemName(s))}</legend><label>Unidades<input id="st-u-${h(s.id)}" type="number" step="any" min="0" inputmode="decimal" value="${h(s.units)}"></label><label>Importe, €<input id="st-p-${h(s.id)}" type="number" step="any" min="0" inputmode="decimal"></label><label>Vence el<input id="st-d-${h(s.id)}" type="date"></label><label>Sitio<select id="st-l-${h(s.id)}">${placeOpts(get("products", s.product).place)}</select></label></fieldset>`).join("")}
+${P.map(s => `<fieldset class="lote"><legend>${h(itemName(s))}</legend>${anyOf(s) ? `<label class="todo">Marca que has traído<select id="st-b-${h(s.id)}">${brands(s).map(p => `<option value="${h(p.id)}">${h(brandName(p))}</option>`).join("")}</select></label>` : ""}<label>Unidades<input id="st-u-${h(s.id)}" type="number" step="any" min="0" inputmode="decimal" value="${h(s.units)}"></label><label>Importe, €<input id="st-p-${h(s.id)}" type="number" step="any" min="0" inputmode="decimal"></label><label>Vence el<input id="st-d-${h(s.id)}" type="date"></label><label>Sitio<select id="st-l-${h(s.id)}">${placeOpts(get("products", s.product).place)}</select></label></fieldset>`).join("")}
 ${X.map(s => `<fieldset class="lote"><legend>${h(itemName(s))}</legend><label>Unidades<input id="st-u-${h(s.id)}" type="number" step="any" min="0" inputmode="decimal" value="${h(s.units)}"></label><label>Importe, €<input id="st-p-${h(s.id)}" type="number" step="any" min="0" inputmode="decimal"></label></fieldset>`).join("")}${X.length ? `<p class="note">${h(X.map(itemName).join(", "))}: ${X.length === 1 ? "queda" : "quedan"} en la compra, pero no ${X.length === 1 ? "entra" : "entran"} en el almacén porque no ${X.length === 1 ? "es un producto creado" : "son productos creados"}.</p>` : ""}<button class="btn top">Guardar en el almacén</button></form>`;
   },
   purchase(a) {
@@ -185,8 +190,8 @@ ${miss.length && !m.cooked ? `<button class="btn line top" data-a="buyMeal" data
 <h2>Prioridad de cada aviso</h2><div class="prios">${Object.keys(ALERTS).map(k => select("cf-p-" + k, ALERTS[k][0], PRIO, prioOf(k))).join("")}</div><p class="note">Los avisos salen dentro de la app, al abrirla. No llegan al móvil con la app cerrada.</p><button class="btn top">Guardar</button></form>`;
   },
   reserves() {
-    const by = new Map(); [...all("products")].sort(byName).forEach(p => { const k = catName(p.category) || "Sin categoría"; by.has(k) ? by.get(k).push(p) : by.set(k, [p]); });
-    return head("Reservas") + `<p>El mínimo es lo que no debe faltar. El objetivo, hasta dónde reponer; si lo dejas vacío, se repone hasta el mínimo. Rellena solo lo importante.</p><form data-f="reserves" novalidate>${[...by].sort((x, y) => x[0].localeCompare(y[0], "es")).map(([t, P], i) => `<details id="rs-${i}"><summary>${h(t)}<small>${P.filter(goal).length} de ${P.length}</small></summary><button type="button" class="btn line" data-a="fromStock" data-id="rs-${i}">Usar lo que hay como mínimo</button><div class="tabla"><span></span><span>Mínimo</span><span>Objetivo</span>${P.map(p => `<p>${h(shown(p.name))}<small>Hay ${num(level(p))}</small></p><input id="rs-m-${h(p.id)}" data-has="${Math.floor(level(p))}" type="number" inputmode="decimal" step="any" min="0" value="${p.min || ""}" aria-label="Mínimo de ${h(shown(p.name))}"><input id="rs-t-${h(p.id)}" type="number" inputmode="decimal" step="any" min="0" value="${p.target || ""}" aria-label="Objetivo de ${h(shown(p.name))}">`).join("")}</div></details>`).join("")}<button class="btn top pega">Guardar reservas</button></form>`;
+    const by = new Map(); heads().sort(byName).forEach(p => { const k = catName(p.category) || "Sin categoría"; by.has(k) ? by.get(k).push(p) : by.set(k, [p]); });
+    return head("Reservas") + `<p>El mínimo es lo que no debe faltar. El objetivo, hasta dónde reponer; si lo dejas vacío, se repone hasta el mínimo. Rellena solo lo importante. En un grupo cuentan todas las marcas juntas.</p><form data-f="reserves" novalidate>${[...by].sort((x, y) => x[0].localeCompare(y[0], "es")).map(([t, P], i) => `<details id="rs-${i}"><summary>${h(t)}<small>${P.filter(goal).length} de ${P.length}</small></summary><button type="button" class="btn line" data-a="fromStock" data-id="rs-${i}">Usar lo que hay como mínimo</button><div class="tabla"><span></span><span>Mínimo</span><span>Objetivo</span>${P.map(p => `<p>${h(shown(p.name))}<small>Hay ${num(level(p))}${p.family ? ` entre ${kinds(p.family)}` : ""}</small></p><input id="rs-m-${h(p.id)}" data-has="${Math.floor(level(p))}" type="number" inputmode="decimal" step="any" min="0" value="${p.min || ""}" aria-label="Mínimo de ${h(shown(p.name))}"><input id="rs-t-${h(p.id)}" type="number" inputmode="decimal" step="any" min="0" value="${p.target || ""}" aria-label="Objetivo de ${h(shown(p.name))}">`).join("")}</div></details>`).join("")}<button class="btn top pega">Guardar reservas</button></form>`;
   },
   fill(a) {
     const P = suggestions(), skip = new Set(a.skip ||= []), on = P.filter(x => !skip.has(x.id)), left = all("products").filter(p => !contentOf(p)).length - P.length;
@@ -217,17 +222,17 @@ ${P.length ? `<h2>Contenido, según el nombre <small>${on.length} de ${P.length}
     const f = families().get(a.id); if (!f) return null;
     const P = [...f.members].sort((x, y) => stock(y.id) - stock(x.id) || byName(x, y)), s = r2(P.reduce((n, p) => n + stock(p.id), 0)), C = P.filter(p => stock(p.id)).map(p => [contentOf(p), stock(p.id)]), base = C[0]?.[0]?.base, same = C.length && C.every(([c]) => c && c.base === base);
     return head(f.name, `<button type="button" class="icon" data-a="open" data-n="familyForm" data-id="${h(a.id)}" aria-label="Cambiar el grupo">${ic("lapiz")}</button>`)
-      + `<p><b>${s ? unid(s) : "Agotado"}${same ? `, ${amount(C.reduce((n, [c, u]) => n + c.n * u, 0), base)}` : ""}</b> entre ${kinds(f)}</p>${P.map(p => row(p, "", true)).join("")}<p class="note">Cada uno lleva sus unidades, fechas y mínimo. Toca uno para abrir su ficha.</p><button class="btn line top" data-a="open" data-n="familyForm" data-id="${h(a.id)}">Cambiar el grupo</button>`;
+      + `<p><b>${s ? unid(s) : "Agotado"}${same ? `, ${amount(C.reduce((n, [c, u]) => n + c.n * u, 0), base)}` : ""}</b> entre ${kinds(f)}</p>${rule(f.members[0]).min || rule(f.members[0]).target ? `<p class="msg ${state(f.members[0])}">${ic(LEVELS[state(f.members[0])][0])}${[rule(f.members[0]).min && `Mínimo ${num(rule(f.members[0]).min)}`, rule(f.members[0]).target && `objetivo ${num(rule(f.members[0]).target)}`].filter(Boolean).join(", ").replace(/^o/, "O")}, de cualquier marca</p>` : ""}${P.map(p => row(p, "", true)).join("")}<p class="note">Cada uno lleva sus unidades y fechas. Toca uno para abrir su ficha.</p><button class="btn line top" data-a="open" data-n="familyForm" data-id="${h(a.id)}">${rule(f.members[0]).min ? "Cambiar el mínimo o el grupo" : "Poner un mínimo o cambiar el grupo"}</button>`;
   },
   familyForm(a) {
     const f = a.id && families().get(a.id); if (a.id && !f) return null;
     a.ids ||= f ? f.members.map(p => p.id) : [];
-    return head(a.id ? "Cambiar el grupo" : "Grupo nuevo") + `<form data-f="familyForm" novalidate><label class="f">Nombre<input id="ff-name" maxlength="60" autocomplete="off" placeholder="Por ejemplo, Harina 405" value="${h(f?.name || "")}"></label><h2>Productos <small>${a.ids.length}</small></h2>${a.ids.filter(id => get("products", id)).map(id => { const p = get("products", id); return `<div class="fila">${icon({ ...p, id })}<span class="t">${h(shown(p.name))}<small>${h(p.brand || "Sin marca")}</small></span>${round("outFamily", id, "x", "Sacar del grupo: " + shown(p.name))}</div>`; }).join("") || `<p class="note">Añade los productos que quieras ver juntos.</p>`}
-<button type="button" class="btn line top" data-a="open" data-n="pick" data-why="fam">Añadir producto</button><button class="btn top">Guardar grupo</button></form>${a.id ? `<button class="btn bad" data-a="splitFamily" data-id="${h(a.id)}">Deshacer el grupo</button><p class="note">Los productos se quedan como están, solo dejan de verse juntos.</p>` : ""}`;
+    return head(a.id ? "Cambiar el grupo" : "Grupo nuevo") + `<form data-f="familyForm" novalidate><label class="f">Nombre<input id="ff-name" maxlength="60" autocomplete="off" placeholder="Por ejemplo, Harina 405" value="${h(f?.name || "")}"></label>${stepper("ff-min", f ? rule(f.members[0]).min || 0 : 0, "Mínimo en casa <small>entre todas las marcas (0 = no avisar)</small>")}${number("ff-target", "Objetivo <small>hasta dónde reponer</small>", f && rule(f.members[0]).target)}<p class="note">Cuenta envases, sean del tamaño que sean.</p><h2>Productos <small>${a.ids.length}</small></h2>${a.ids.filter(id => get("products", id)).map(id => { const p = get("products", id); return `<div class="fila">${icon({ ...p, id })}<span class="t">${h(shown(p.name))}<small>${h(p.brand || "Sin marca")}</small></span>${round("outFamily", id, "x", "Sacar del grupo: " + shown(p.name))}</div>`; }).join("") || `<p class="note">Añade los productos que quieras ver juntos.</p>`}
+<button type="button" class="btn line top" data-a="open" data-n="pick" data-why="fam">Añadir producto</button><button class="btn top">Guardar grupo</button></form>${a.id ? `<button class="btn bad" data-a="splitFamily" data-id="${h(a.id)}">Deshacer el grupo</button><p class="note">Los productos conservan sus unidades. Dejan de verse juntos, y el mínimo del grupo deja de valer.</p>` : ""}`;
   },
   families(a) {
     const F = [...families().values()].sort((x, y) => x.name.localeCompare(y.name, "es")), G = proposals(), skip = new Set(a.skip ||= G.filter(refused).map(g => g.key)), on = G.filter(g => !skip.has(g.key)).length, list = P => P.map(p => h([shown(p.name), p.brand].filter(Boolean).join(", "))).join("<br>");
-    return head("Juntar marcas") + `<p>Lo mismo de marcas o tamaños distintos se ve junto. Cada producto sigue con sus unidades, fechas y mínimo.</p>`
+    return head("Juntar marcas") + `<p>Lo mismo de marcas o tamaños distintos se ve junto y comparte un solo mínimo. Cada producto sigue con sus unidades y fechas.</p>`
       + (G.length ? `<form data-f="families"><h2>Propuestas, según el nombre <small>${on} de ${G.length}</small></h2><p class="note">Están todas elegidas. Toca las que no quieras juntar. Después podrás cambiar cada grupo.</p>${G.map(g => `<button type="button" class="fila grupos" role="checkbox" aria-checked="${!skip.has(g.key)}" data-a="skip" data-id="${h(g.key)}"><span class="t">${h(g.name)}<small>${g.grows ? "Se añade al grupo que ya tienes:<br>" : ""}${list(g.members)}</small></span>${ic(skip.has(g.key) ? "x" : "ok")}</button>`).join("")}<button class="btn top pega">${on ? `Juntar ${many(on, "grupo", "grupos")}` : "No juntar ninguno"}</button></form>` : "")
       + (F.length ? `<h2>Tus grupos <small>${F.length}</small></h2>${F.map(f => `<button class="fila" data-a="open" data-n="family" data-id="${h(f.key)}"><span class="t">${h(f.name)}<small>${kinds(f)}</small></span>${ic("der")}</button>`).join("")}` : "") + `<button class="btn line top" data-a="open" data-n="familyForm">Hacer un grupo a mano</button>`;
   },
@@ -258,10 +263,12 @@ const inherited = (k, list, p) => { const v = inherit("categories", p.category, 
 /* solo salen los datos que hay */
 function ficha(p, s, used) {
   const c = contentOf(p), kcal = p.nut?.kcal, dated = productKind(p), keep = keepOf(p), prep = [PREP[p.prep], p.prepMin && `${num(p.prepMin)} min`, p.water && `${amount(p.water, "ml")} de agua por envase`].filter(Boolean).join(", ");
-  const D = [["Marca", p.brand], ["Se ve junto a", siblings(p).map(x => [shown(x.name), x.brand].filter(Boolean).join(", ")).join("; ")], ["Contenido", c && `${amount(c.n, c.base)} por envase`], ["Sitio habitual", placeName(p.place)], ["Mínimo", p.min ? num(p.min) : "Sin mínimo"], ["Objetivo", p.target && num(p.target)], ["Reserva", goal(p) && `${LEVELS[state(p)][1]}. ${p.min ? many(spare(p), "libre", "libres") : ""}${surplus(p) ? `, ${num(surplus(p))} de sobra` : ""}`.replace(/\. $/, "")], ["Se compra de", p.pack > 1 && `${num(p.pack)} en ${num(p.pack)}`], ["Gasto", used && `${num(used)} en los últimos 30 días${lasts(p.id) !== null ? `. Queda para ${many(lasts(p.id), "día", "días")}` : ""}`], ["Fecha", dated && KIND[dated]], ["Conservación", keep && KEEP[keep]], ["Una vez abierto", p.openDays && many(p.openDays, "día", "días")], ["Preparación", prep],
+  const R = rule(p), D = [["Marca", p.brand], ["Se ve junto a", siblings(p).map(x => [shown(x.name), x.brand].filter(Boolean).join(", ")).join("; ")], ["Contenido", c && `${amount(c.n, c.base)} por envase`], ["Sitio habitual", placeName(p.place)], [ruled(p.tipo) ? "Mínimo del grupo" : "Mínimo", R.min ? num(R.min) : "Sin mínimo"], ["Objetivo", R.target && num(R.target)], ["Reserva", goal(p) && `${LEVELS[state(p)][1]}. ${R.min ? many(spare(p), "libre", "libres") : ""}${surplus(p) ? `, ${num(surplus(p))} de sobra` : ""}`.replace(/\. $/, "")], ["Se compra de", p.pack > 1 && `${num(p.pack)} en ${num(p.pack)}`], ["Gasto", used && `${num(used)} en los últimos 30 días${lasts(p.id) !== null ? `. Queda para ${many(lasts(p.id), "día", "días")}` : ""}`], ["Fecha", dated && KIND[dated]], ["Conservación", keep && KEEP[keep]], ["Una vez abierto", p.openDays && many(p.openDays, "día", "días")], ["Preparación", prep],
     ["Por 100 g o ml", Object.entries({ kcal: "kcal", fat: "g de grasas", carb: "g de hidratos", prot: "g de proteínas" }).filter(([k]) => p.nut?.[k] != null).map(([k, t]) => `${num(p.nut[k])} ${t}`).join(", ")], ["Energía en casa", kcal && c && c.base !== "ud" && s ? `${num(Math.round(kcal * s * c.n / 100))} kcal` : ""], ["Códigos", (p.codes || []).join(", ") || "Ninguno"], ["Notas", p.notes]];
   return `<dl class="datos">${D.filter(x => x[1]).map(([t, v]) => `<dt>${t}</dt><dd>${h(v)}</dd>`).join("")}</dl>`;
 }
+const brands = s => { const T = team({ ...get("products", s.product), id: s.product }); return [...T].sort((a, b) => (b.id === s.product) - (a.id === s.product) || stock(b.id) - stock(a.id)); };
+const brandName = p => [p.brand, shown(p.name)].filter(Boolean).join(", ");
 const undoBtn = m => m.lots && !m.undone ? `<button class="mini" data-a="undo" data-doc="${h(m.doc)}" data-id="${h(m.id)}">Deshacer</button>` : "";
 export function pickList(a, text) {
   const words = plain(text).split(/\s+/).filter(Boolean), P = all("products").filter(p => matches(p, words)).sort(byName).slice(0, 60);
@@ -272,7 +279,7 @@ export function pickList(a, text) {
 
 /* ---------- pila ---------- */
 /* hojas que se repintan solas cuando cambian los datos */
-const LIVE = new Set(["nutrition", "alerts", "prod", "meal", "dishes", "settings", "which", "family", "families", "history", "purchase", "groups"]);
+const LIVE = new Set(["nutrition", "alerts", "prod", "meal", "dishes", "settings", "which", "brand", "family", "families", "history", "purchase", "groups"]);
 export const live = () => cur() && LIVE.has(cur().n);
 let shownHtml = "", onPlace = () => { };
 export const whenPlaced = f => onPlace = f;

@@ -2,12 +2,12 @@
 import { get, all, me, photoUrl } from "./datos.js";
 import { h, num, eur, many, plain, shown, byName, today, day, plus, plusM, left, local, date, cap, mem, monday, unid, r2 } from "./util.js";
 import { lots, stock, aside, status, tone, due, dueText, movements, placeName, children, inside, occupancy } from "./inventario.js";
-import { inList, itemName, lastStore, missing, purchases, totalOf, itemsOf, spent, breakdown, prices } from "./compras.js";
-import { alerts, suggested, refill, state, short, level, spare, surplus, goal, lasts, calendar, worth, LEVELS } from "./reservas.js";
+import { inList, itemName, anyOf, lastStore, missing, purchases, totalOf, itemsOf, spent, breakdown, prices } from "./compras.js";
+import { alerts, suggested, refill, state, short, level, spare, surplus, goal, endures, heads, usual, title, teamStock, calendar, worth, LEVELS } from "./reservas.js";
 import { cfg, catName, chain, misfit, inherit, contentOf, amount, KEEP, STATE } from "./catalogo.js";
 import { ic, iconOf } from "./iconos.js";
 import { envase } from "./envases.js";
-import { familyOf, siblings, gather, kinds, shelfOf, proposals, refused } from "./familias.js";
+import { familyOf, siblings, gather, kinds, rule, shelfOf, proposals, refused } from "./familias.js";
 
 export const TABS = { inicio: "Inicio", despensa: "Productos", compra: "Compra", comidas: "Comidas", reserva: "Reserva" };
 export const SLOTS = ["Almuerzo", "Cena"];
@@ -22,11 +22,11 @@ const more = (a, text, extra = "") => `<button data-a="${a}" ${extra}>${text}${i
 const card = (t, act, body, c = "") => `<section class="card ${c}"><header><h2>${t}</h2>${act}</header>${body}</section>`;
 export const matches = (p, words) => { const t = plain(p.name + " " + (p.tipo || "") + " " + (p.brand || "") + " " + (p.notes || "") + " " + (p.codes || []).join(" ")); return words.every(w => t.includes(w)); };
 
-export function statusLine(p, other) {
+export function statusLine(p, other, kin) {
   const L = lots(p.id), B = L.filter(l => status(l) === "mal"), bad = B.reduce((s, l) => s + l.units, 0), next = L.find(l => status(l) === "pronto"), open = L.find(l => l.opened);
   if (bad) return `<small class="${B.some(l => tone(l) === "r") ? "r" : "o"}">${num(bad)} con ${B.every(l => due(l).by === "pref") ? "el consumo preferente pasado" : B.every(l => due(l).by === "abierto") ? "demasiado tiempo abierto" : "la fecha pasada"}</small>`;
   if (next) return `<small class="y">${h(dueText(next))}</small>`;
-  if (short(p)) return `<small class="${state(p)}">${state(p) === "r" ? "Reserva crítica" : "Por debajo del mínimo"}, ${num(p.min)}</small>`;
+  if (short(p) && !kin) return `<small class="${state(p)}">${state(p) === "r" ? "Reserva crítica" : "Por debajo del mínimo"}${familyOf(p) ? " del grupo" : ""}, ${num(rule(p).min)}</small>`;
   if (open) return `<small>${h(dueText(open))}</small>`;
   return other ? `<small>${h(other)}</small>` : "";
 }
@@ -34,13 +34,13 @@ export function statusLine(p, other) {
 const mark = p => { const c = contentOf(p); return p.brand ? [p.brand, c && amount(c.n, c.base)].filter(Boolean).join(", ") : ""; };
 export function row(p, by, kin) {
   const s = stock(p.id), on = !!inList(p.id), n = shown(p.name), other = by === "tipos" ? get("places", p.place) && placeName(p.place) : catName(p.category);
-  return `<div class="item${s ? "" : " cero"}"><button class="who" data-a="open" data-n="prod" data-id="${h(p.id)}">${icon(p)}<span class="t">${kin && mark(p) ? `${h(mark(p))}<small>${h(n)}</small>` : h(n)}${statusLine(p, kin ? "" : other)}</span></button>
+  return `<div class="item${s ? "" : " cero"}"><button class="who" data-a="open" data-n="prod" data-id="${h(p.id)}">${icon(p)}<span class="t">${kin && mark(p) ? `${h(mark(p))}<small>${h(n)}</small>` : h(n)}${statusLine(p, kin ? "" : other, kin)}</span></button>
 <div class="qty">${round("use", p.id, "menos", "Gastar una: " + n, s ? "" : "disabled")}<b>${num(s)}</b>${round("plus", p.id, "mas", "Una más: " + n)}</div>
 <button class="act" data-a="cart" data-id="${h(p.id)}" aria-pressed="${on}" aria-label="${on ? "Quitar de la compra" : "Añadir a la compra"}: ${h(n)}">${ic(on ? "ok" : "compra")}</button></div>`;
 }
 /* lo mismo de varias marcas sale en un bloque, con una fila para cada una */
 const sum = P => r2(P.reduce((s, p) => s + stock(p.id), 0));
-const rows = (L, by) => gather(L).map(g => g.members.length < 2 ? row(g.members[0], by) : `<div class="familia"><button class="cab" data-a="open" data-n="family" data-id="${h(g.family.key)}"><b>${h(g.name)}</b><span>${num(sum(g.family.members))} en total</span>${ic("der")}</button>${g.members.map(p => row(p, by, true)).join("")}</div>`).join("");
+const rows = (L, by) => gather(L).map(g => g.members.length < 2 ? row(g.members[0], by) : `<div class="familia"><button class="cab" data-a="open" data-n="family" data-id="${h(g.family.key)}"><b>${h(g.name)}</b><span${short(g.members[0]) ? ` class="${state(g.members[0])}"` : ""}>${num(sum(g.family.members))} en total${rule(g.members[0]).min ? `, mínimo ${num(rule(g.members[0]).min)}` : ""}</span>${ic("der")}</button>${g.members.map(p => row(p, by, true)).join("")}</div>`).join("");
 const MOVE_ICON = { entrada: "mas", gasto: "menos", descarte: "basura", traslado: "mover", reserva: "reserva", correccion: "lapiz", apertura: "brik", baja: "x" };
 export function moveRow(m, act = "") {
   const t = m.type === "traslado" ? `De ${placeName(m.from)} a ${placeName(m.to)}` : m.type === "correccion" ? m.units ? `${m.units > 0 ? "+" : "−"}${num(Math.abs(m.units))} al corregir` : "Datos del lote corregidos" : m.type === "apertura" ? m.units === 1 ? "Un envase abierto" : `${num(m.units)} de envase, abierto` : m.type === "reserva" ? `${num(m.units)}, ${(m.note || "").toLowerCase()}` : m.type === "baja" ? "Producto borrado" : `${m.type === "entrada" ? "+" : "−"}${num(m.units)}, ${(m.note || (m.type === "entrada" ? "entrada" : "gastado")).toLowerCase()}`;
@@ -53,7 +53,7 @@ const gear = `<button class="icon solo-movil" data-a="open" data-n="settings" ar
 
 /* ---------- baldas ---------- */
 function shelfLine(p) {
-  const s = stock(p.id), c = state(p), L = lots(p.id).filter(l => !l.opened || l.units), next = L.find(l => status(l) === "pronto"), n = next ? left(due(next).on) : 0;
+  const s = stock(p.id), c = familyOf(p) ? "" : state(p), L = lots(p.id).filter(l => !l.opened || l.units), next = L.find(l => status(l) === "pronto"), n = next ? left(due(next).on) : 0;
   if (!s) return `<small class="r">Se ha acabado</small>`;
   if (c === "r" || c === "o") return `<small class="${c}">${s === 1 ? "Queda" : "Quedan"} ${num(s)}</small>`;
   if (L.some(l => tone(l) === "r" && due(l).by === "cad")) return `<small class="r">Caducado</small>`;
@@ -62,8 +62,8 @@ function shelfLine(p) {
 }
 /* en la balda, una familia es un solo envase con la suma */
 function familyTile(f, key) {
-  const P = f.members, s = sum(P), L = P.flatMap(p => lots(p.id)).filter(l => !l.opened || l.units), next = L.filter(l => status(l) === "pronto").map(l => left(due(l).on)).filter(n => n >= 0).sort((a, b) => a - b)[0], rep = [...P].sort((a, b) => stock(b.id) - stock(a.id))[0];
-  return `<button data-a="open" data-n="family" data-id="${h(f.key)}">${envase(rep, "env", { key })}<b>${h(f.name)}</b>${!s ? `<small class="r">Se ha acabado</small>` : `<small>Hay ${num(s)}${L.some(l => status(l) === "mal") ? `<span title="Con la fecha pasada" aria-label=", con la fecha pasada" role="img">${ic("aviso")}</span>` : ""}</small>`}${next !== undefined ? `<small class="y">${next === 0 ? "Vence hoy" : next === 1 ? "Vence mañana" : `En ${next} días`}</small>` : `<small>${kinds(f)}</small>`}</button>`;
+  const P = f.members, s = sum(P), c = state(P[0]), low = c === "r" || c === "o", L = P.flatMap(p => lots(p.id)).filter(l => !l.opened || l.units), next = L.filter(l => status(l) === "pronto").map(l => left(due(l).on)).filter(n => n >= 0).sort((a, b) => a - b)[0], rep = [...P].sort((a, b) => stock(b.id) - stock(a.id))[0];
+  return `<button data-a="open" data-n="family" data-id="${h(f.key)}">${envase(rep, "env", { key })}<b>${h(f.name)}</b>${!s ? `<small class="r">Se ha acabado</small>` : `<small${low ? ` class="${c}"` : ""}>${!low ? "Hay" : s === 1 ? "Queda" : "Quedan"} ${num(s)}${L.some(l => status(l) === "mal") ? `<span title="Con la fecha pasada" aria-label=", con la fecha pasada" role="img">${ic("aviso")}</span>` : ""}</small>`}${next !== undefined ? `<small class="y">${next === 0 ? "Vence hoy" : next === 1 ? "Vence mañana" : `En ${next} días`}</small>` : `<small>${kinds(f)}</small>`}</button>`;
 }
 const shelf = (key, t, L, act = "") => L.length ? `<section class="balda"><h2>${h(t)}${act}</h2><div>${L.map(p => p.members ? familyTile(p, key) : `<button data-a="open" data-n="prod" data-id="${h(p.id)}">${envase(p, "env", { key })}<b>${h(shown(p.name))}</b>${shelfLine(p)}</button>`).join("")}</div></section>` : "";
 function shelves() {
@@ -71,18 +71,18 @@ function shelves() {
   P.filter(p => stock(p.id) || goal(p)).forEach(p => (by[get("categories", chain("categories", shelfOf(p)).at(-1))?.name || "Sin categoría"] ||= []).push(p));
   const soon = [...new Map(P.flatMap(p => lots(p.id)).filter(l => status(l) === "pronto").sort((a, b) => (due(a).on || "").localeCompare(due(b).on || "")).map(l => [l.product, id(l.product)])).values()].slice(0, 12);
   const top = W.length ? `<button class="falta" ${W[0].act[1]}><span><b class="${W[0].tone}">${h(W[0].title)}</b>${h(W[0].why)}</span>${ic("der")}</button>` : `<p class="falta"><span><b>Todo en orden</b>No hay avisos pendientes.</span></p>`;
-  return top + shelf("a", "Se está acabando", sug.slice(0, 12).map(g => id(g.id)), more("toBuy", "Comprar")) + shelf("b", "Gasta primero", soon, more("dates", "Fechas")) + Object.keys(by).sort((a, b) => a.localeCompare(b, "es")).map((k, i) => shelf("c" + i, k, gather(by[k]).map(g => g.family || g.product))).join("");
+  return top + shelf("a", "Se está acabando", sug.slice(0, 12).map(g => familyOf(id(g.id)) || id(g.id)), more("toBuy", "Comprar")) + shelf("b", "Gasta primero", soon, more("dates", "Fechas")) + Object.keys(by).sort((a, b) => a.localeCompare(b, "es")).map((k, i) => shelf("c" + i, k, gather(by[k]).map(g => g.family || g.product))).join("");
 }
 
 /* ---------- reserva ---------- */
 function resRow(p) {
-  const c = state(p), L = level(p), g = refill(p), over = surplus(p), left_ = lasts(p.id), away = lots(p.id).filter(aside).reduce((s, l) => s + l.units, 0);
+  const c = state(p), L = level(p), g = refill(p), over = surplus(p), left_ = endures(p), away = (p.family?.members || [p]).flatMap(x => lots(x.id)).filter(aside).reduce((s, l) => s + l.units, 0);
   const T = [p.min ? `Mínimo ${num(p.min)}` : "", p.target ? `objetivo ${num(p.target)}` : "", p.min && spare(p) ? many(spare(p), "libre", "libres") : "", over ? `${num(over)} de sobra` : "", away ? many(away, "apartada", "apartadas") : "", left_ !== null ? `queda para ${many(left_, "día", "días")}` : ""].filter(Boolean).join(", ");
-  return `<button class="rs" data-a="open" data-n="prod" data-id="${h(p.id)}"><span class="l1"><strong>${h(shown(p.name))}</strong><span class="tag ${c}">${ic(LEVELS[c][0])}${g ? `Reponer ${num(g.units)}` : `Hay ${num(L)}`}</span></span>${bar(L, goal(p), c)}<span class="l2"><span>${g ? `Hay ${num(L)}. ` : ""}${cap(T)}</span></span></button>`;
+  return `<button class="rs" data-a="open" data-n="${p.family ? "family" : "prod"}" data-id="${h(p.family?.key || p.id)}"><span class="l1"><strong>${h(shown(p.name))}</strong><span class="tag ${c}">${ic(LEVELS[c][0])}${g ? `Reponer ${num(g.units)}` : `Hay ${num(L)}`}</span></span>${bar(L, goal(p), c)}<span class="l2"><span>${g ? `Hay ${num(L)}. ` : ""}${cap(T)}</span></span></button>`;
 }
 function reserva() {
-  const P = [...all("products")].sort(byName), by = { r: [], o: [], y: [], g: [], n: [] }; P.forEach(p => by[state(p)].push(p));
-  const set = P.length - by.n.length, okay = by.g.length + by.y.length, A = P.flatMap(p => lots(p.id).filter(aside)), setBtn = `<button class="btn${set ? " line" : ""} top" data-a="open" data-n="reserves">${set ? "Cambiar mínimos y objetivos" : "Poner reservas"}</button>`;
+  const P = heads().sort(byName), by = { r: [], o: [], y: [], g: [], n: [] }; P.forEach(p => by[state(p)].push(p));
+  const set = P.length - by.n.length, okay = by.g.length + by.y.length, A = [...all("products")].sort(byName).flatMap(p => lots(p.id).filter(aside)), setBtn = `<button class="btn${set ? " line" : ""} top" data-a="open" data-n="reserves">${set ? "Cambiar mínimos y objetivos" : "Poner reservas"}</button>`;
   const hero = set ? `<section class="hero"><div class="big"><p>Reservas cubiertas</p><div class="n">${num(okay)}<span>de ${num(set)}</span></div><p class="why">${by.r.length + by.o.length ? `<b>${many(by.r.length + by.o.length, "producto está", "productos están")} por debajo de su mínimo.</b> Ya salen en la lista de la compra.` : "<b>Ningún producto está por debajo de su mínimo.</b>"}</p></div><div class="lanes">${["g", "y", "o", "r"].map(k => `<div class="lane"><span class="nm">${ic(LEVELS[k][0])}${LEVELS[k][1]}</span>${bar(by[k].length, set, k)}<b>${by[k].length}</b></div>`).join("")}<p class="key">${many(by.n.length, "producto", "productos")} sin reserva puesta</p></div></section>`
     : `<div class="empty"><p>Di cuánto quieres tener siempre en casa de cada producto importante. La app te avisará antes de que falte y lo pondrá en la compra.</p></div>`;
   return hero + ["r", "o", "y", "g"].map(k => by[k].length ? `<section class="card grupo"><header><h2>${LEVELS[k][1]}</h2><span>${by[k].length}</span></header>${by[k].map(resRow).join("")}</section>` : "").join("")
@@ -102,7 +102,7 @@ export const V = {
       const G = [["ok", "Al día", sum(l => due(l).on && !status(l)), "g"], ["reloj", `Vence en ${cfg().soon} días`, sum(l => status(l) === "pronto"), "y"], ["aviso", "Fecha pasada", sum(l => status(l) === "mal"), "r"], ["interrogante", "Sin fecha", sum(l => !due(l).on), "n"]];
       const hero = `<section class="hero"><div class="ahora"><h2>${W.length ? h(W[0].title) : "Todo en orden"}</h2><p class="why">${W.length ? h(W[0].why) : "No hay avisos pendientes."}</p>${W.length ? `<div class="two"><button class="btn" ${W[0].act[1]}>${W[0].act[0]}</button>${W.length > 1 ? `<button class="btn line" data-a="open" data-n="alerts">${W.length} avisos</button>` : ""}</div>` : ""}</div>
 <div class="lanes">${G.map(([i, t, n, c]) => `<div class="lane"><span class="nm">${ic(i)}${t}</span>${bar(n, units, c)}<b>${num(n)}</b></div>`).join("")}<p class="key">${many(home.length, "producto", "productos")} en casa, ${unid(units)}</p></div></section>`;
-      const lowCard = card("Reponer", more("tab", "Reserva", 'data-id="reserva"'), sug.slice(0, 4).map(g => { const p = { ...get("products", g.id), id: g.id }, c = state(p); return `<button class="rs" data-a="open" data-n="prod" data-id="${h(p.id)}"><span class="l1"><strong>${h(shown(p.name))}</strong><span class="tag ${c}">${ic(LEVELS[c][0])}Comprar ${num(g.units)}</span></span>${bar(level(p), goal(p), c)}<span class="l2"><span>${h(g.why)}</span></span></button>`; }).join("") + (sug.length > 4 ? more("toBuy", `Ver los ${sug.length}`) : "") || `<p class="note">${P.some(goal) ? "Nada que reponer ahora, o ya está en la lista." : "Pon cuánto quieres tener siempre en casa de lo importante, y aquí verás qué reponer."}</p>${P.some(goal) ? "" : more("open", "Poner reservas", 'data-n="reserves"')}`);
+      const lowCard = card("Reponer", more("tab", "Reserva", 'data-id="reserva"'), sug.slice(0, 4).map(g => { const p = { ...get("products", g.id), id: g.id }, c = state(p); const f = familyOf(p); return `<button class="rs" data-a="open" data-n="${f ? "family" : "prod"}" data-id="${h(f?.key || p.id)}"><span class="l1"><strong>${h(title(p.id))}</strong><span class="tag ${c}">${ic(LEVELS[c][0])}Comprar ${num(g.units)}</span></span>${bar(level(p), goal(p), c)}<span class="l2"><span>${h(g.why)}</span></span></button>`; }).join("") + (sug.length > 4 ? more("toBuy", `Ver los ${sug.length}`) : "") || `<p class="note">${P.some(goal) ? "Nada que reponer ahora, o ya está en la lista." : "Pon cuánto quieres tener siempre en casa de lo importante, y aquí verás qué reponer."}</p>${P.some(goal) ? "" : more("open", "Poner reservas", 'data-n="reserves"')}`);
       const next = L.filter(l => due(l).on ? left(due(l).on) >= 0 : l.opened).sort((a, b) => (due(a).on || "").localeCompare(due(b).on || "")).slice(0, 4);
       const nextCard = card("Gastar primero", more("dates", "Fechas"), next.map(l => { const p = get("products", l.product), { on } = due(l), n = on ? left(on) : 0; return `<button class="fila" data-a="open" data-n="prod" data-id="${h(l.product)}">${icon(p)}<span class="t">${h(shown(p.name))}<small>${l.opened ? "Abierto, " : ""}${num(l.units)} en ${h(placeName(l.place).toLowerCase())}</small></span><em class="${on && n <= cfg().soon ? "y" : ""}">${!on ? "" : n === 0 ? "Hoy" : n === 1 ? "Mañana" : local(on, n > 300 ? { month: "short", year: "numeric" } : { day: "numeric", month: "short" })}</em></button>`; }).join("") || `<p class="note">Ningún lote tiene una fecha por delante. Ponla al meter lo que compres.</p>`);
       const M = today().slice(0, 7), B = purchases().slice(0, 2), S = all("shopping"), now = spent(M);
@@ -129,7 +129,7 @@ export const V = {
       const F = { casa: "En casa", minimo: "Bajo mínimo", agotado: "Agotados", todos: "Todos" };
       const top = `<div class="barra">${seg("view", { todo: "Todo", sitios: "Sitios", tipos: "Tipos", fechas: "Fechas" }, view)}${view === "fechas" ? "" : `<select id="filter" aria-label="Mostrar">${Object.keys(F).map(k => `<option value="${k}" ${k === filter ? "selected" : ""}>${F[k]}</option>`).join("")}</select>`}</div>`;
       if (view === "fechas") return top + dates();
-      let L = P.filter(p => filter === "minimo" ? short(p) : filter === "agotado" ? !stock(p.id) : filter === "todos" || stock(p.id) > 0);
+      let L = P.filter(p => filter === "minimo" ? short(p) : filter === "agotado" ? !teamStock(p) : filter === "todos" || stock(p.id) > 0);
       const nothing = `<p class="empty">${{ casa: "No hay nada con stock aquí. Escanea un producto para meterlo.", minimo: "Nada por debajo del mínimo. El mínimo de cada producto se pone al editarlo.", agotado: "No hay nada agotado.", todos: "Todavía no hay productos. Crea el primero con el botón +." }[filter]}</p>`;
       if (view === "sitios") {
         /* con stock cuenta dónde están los lotes; sin stock, el sitio habitual */
@@ -201,16 +201,17 @@ function dateList() {
 function lista() {
   const S = all("shopping"), G = suggested(), buy = S.filter(s => !s.cart), cart = S.filter(s => s.cart), prod = id => get("products", id), by = {};
   const BY = { tipo: ["Por tipo", id => prod(id) && catName(shelfOf(prod(id))) || "Otros"], tienda: ["Por tienda", id => lastStore(id) || "Tienda sin apuntar"], prioridad: ["Por prioridad", (id, g) => ["1. Reserva crítica", "2. Bajo el mínimo", "3. Antes de que falte"][g?.prio] || "4. Añadido a mano"], sitio: ["Por sitio", id => prod(id) && placeName(prod(id).place) || "Otros"] };
-  const need = s => { const g = !s.cart && refill({ ...prod(s.product), id: s.product }); return g ? h(g.why) + (g.units > s.units ? `. Conviene traer ${num(g.units)}` : "") : ""; };
+  const inAll = s => S.filter(x => x === s || familyOf(prod(x.product)) && familyOf(prod(x.product)) === familyOf(prod(s.product))).reduce((n, x) => n + x.units, 0);
+  const need = s => { const g = !s.cart && refill({ ...prod(s.product), id: s.product }); return g ? h(g.why) + (g.units > inAll(s) ? `. Conviene traer ${num(g.units)}` : "") : ""; };
   /* lo que hay de las otras marcas, por si no hace falta comprar */
-  const kin = id => { const f = familyOf(prod(id)), n = f ? sum(siblings({ ...prod(id), id })) : 0; return n ? `. Otras marcas o tamaños: ${num(n)}` : ""; }, sortBy = (id, t) => (familyOf(prod(id))?.name || "") + " " + t;
+  const kin = id => { const f = familyOf(prod(id)), n = f ? sum(siblings({ ...prod(id), id })) : 0; return n && !goal({ ...prod(id), id }) ? `. Otras marcas o tamaños: ${num(n)}` : ""; }, any = id => { const u = prod(id)?.brand; return `Cualquier marca${u ? `, como ${h(u)}` : ""}. `; }, sortBy = (id, t) => (familyOf(prod(id))?.name || "") + " " + t;
   const line = s => `<div class="item" data-swipe="${s.cart ? "arrive" : "pick"}" data-id="${h(s.id)}" data-say="${s.cart ? "En casa" : "Al carro"}"><button class="check" role="checkbox" aria-checked="${!!s.cart}" data-a="check" data-id="${h(s.id)}" aria-label="En el carro: ${h(itemName(s))}"><i>${ic("ok")}</i></button>
-<button class="who${s.cart ? " done" : ""}" ${get("products", s.product) ? `data-a="open" data-n="prod" data-id="${h(s.product)}"` : "disabled"}><span class="t">${h(itemName(s))}${get("products", s.product) ? `<small${need(s) ? ' class="o"' : ""}>${need(s) || `Quedan ${num(stock(s.product))}`}${kin(s.product)}</small>` : ""}</span></button>
+<button class="who${s.cart ? " done" : ""}" ${anyOf(s) ? `data-a="open" data-n="family" data-id="${h(anyOf(s).key)}"` : get("products", s.product) ? `data-a="open" data-n="prod" data-id="${h(s.product)}"` : "disabled"}><span class="t">${h(itemName(s))}${get("products", s.product) ? `<small${need(s) ? ' class="o"' : ""}>${anyOf(s) ? any(s.product) : ""}${need(s) || `Quedan ${num(anyOf(s) ? sum(anyOf(s).members) : stock(s.product))}`}${anyOf(s) ? "" : kin(s.product)}</small>` : ""}</span></button>
 <div class="qty">${round("less", s.id, s.units > 1 ? "menos" : "x", (s.units > 1 ? "Una menos: " : "Quitar de la lista: ") + itemName(s))}<b>${num(s.units)}</b>${round("more", s.id, "mas", "Una más: " + itemName(s))}</div></div>`;
   /* lo propone la app: no se guarda en la lista hasta que se toca */
-  const idea = g => `<div class="item" data-swipe="pickSug" data-id="${h(g.id)}" data-say="Al carro"><button class="check" role="checkbox" aria-checked="false" data-a="takeSug" data-id="${h(g.id)}" data-cart="1" aria-label="En el carro: ${h(shown(prod(g.id).name))}"><i>${ic("ok")}</i></button>
-<button class="who" data-a="open" data-n="prod" data-id="${h(g.id)}"><span class="t">${h(shown(prod(g.id).name))}<small class="${g.prio ? "o" : "r"}">${h(g.why)}${g.note ? ". " + h(g.note) : ""}${kin(g.id)}</small></span></button>
-<div class="qty">${round("noSug", g.id, "x", "Ahora no: " + shown(prod(g.id).name))}<b>${num(g.units)}</b>${round("takeSug", g.id, "mas", "Una más: " + shown(prod(g.id).name))}</div></div>`;
+  const idea = g => `<div class="item" data-swipe="pickSug" data-id="${h(g.id)}" data-say="Al carro"><button class="check" role="checkbox" aria-checked="false" data-a="takeSug" data-id="${h(g.id)}" data-cart="1" aria-label="En el carro: ${h(title(g.id))}"><i>${ic("ok")}</i></button>
+<button class="who" data-a="open" data-n="${familyOf(prod(g.id)) ? "family" : "prod"}" data-id="${h(familyOf(prod(g.id))?.key || g.id)}"><span class="t">${h(title(g.id))}<small class="${g.prio ? "o" : "r"}">${familyOf(prod(g.id)) ? any(g.id) : ""}${h(g.why)}${g.note ? ". " + h(g.note) : ""}</small></span></button>
+<div class="qty">${round("noSug", g.id, "x", "Ahora no: " + title(g.id))}<b>${num(g.units)}</b>${round("takeSug", g.id, "mas", "Una más: " + title(g.id))}</div></div>`;
   if (!S.length && !G.length) return `<p class="empty">La lista está vacía. Lo que baje de su mínimo saldrá aquí solo. También puedes añadir productos con su carrito o con el botón +.</p>`;
   const put = (k, x) => (by[k] ||= []).push(x), [, key] = BY[ui.group] || BY.tipo;
   G.forEach(g => put(key(g.id, g), [sortBy(g.id, shown(prod(g.id).name)).trim(), idea(g)])); buy.forEach(s => put(key(s.product, prod(s.product) && refill({ ...prod(s.product), id: s.product })), [sortBy(s.product, itemName(s)).trim(), line(s)]));

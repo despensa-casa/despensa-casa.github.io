@@ -105,3 +105,16 @@ test('juntar marcas de lo mismo', async () => {
   assert.deepEqual(F.siblings(P[0]).map(p => p.id), ['b']); assert.equal(F.kinds(F.familyOf(P[0])), '2 marcas'); assert.deepEqual(F.proposals().find(x => x.grows).members.map(p => p.id), ['g']); assert.equal(F.fits({ name: 'Spaghettini' }), 'Espaguetis');
   assert.deepEqual(F.gather(P).map(x => x.members.length), [2, 1, 1, 1, 1, 1]);
 });
+test('un solo mínimo para todas las marcas de un grupo', async () => {
+  const F = await import('../src/familias.js'), R = await import('../src/reservas.js'), { itemName } = await import('../src/compras.js'), a = new Almacen({ hoja: new FakeSheet(), user: { name: 'x', email: 'x' } }); D.use(a, () => { });
+  const P = (id, o) => a.write('set', 'products', id, { name: id, codes: [], ...o }), L = (product, units) => a.write('set', 'lots', 'l' + product, { product, units, place: '', exp: null }), p = id => ({ ...a.get('products', id), id });
+  P('a', { tipo: 'Pasta', brand: 'Una', min: 2 }); P('b', { tipo: 'pasta', brand: 'Otra', min: 3, target: 6 }); P('c', { min: 4 }); L('a', 3); L('b', 1); L('c', 4);
+  /* sin tocar nada valen los de antes, sumados */
+  assert.deepEqual(F.rule(p('a')), { min: 5, target: 8 }); assert.equal(R.level(p('b')), 4); assert.equal(R.state(p('a')), 'o'); assert.equal(R.heads().length, 2);
+  F.setRule('pasta', { min: 4, target: null }); assert.equal(R.short(p('b')), false); assert.deepEqual(R.suggested(), []); assert.deepEqual(F.rule(p('c')), { min: 4, target: null });
+  /* una sola propuesta, de la marca comprada la última vez, que desaparece al apuntar cualquiera */
+  F.setRule('pasta', { min: 10 }); a.write('set', 'purchases', 'k', { date: '2026-01-01', items: { x: { product: 'b', units: 1 } } });
+  const G = R.suggested(); assert.equal(G.length, 1); assert.equal(G[0].id, 'b'); assert.equal(G[0].units, 6); assert.equal(R.alerts(true).find(x => x.id === 'critica' || x.id === 'reponer').ids.length, 1);
+  a.write('set', 'shopping', 'a', { product: 'a', units: 1, cart: false, any: true }); assert.deepEqual(R.suggested(), []); assert.equal(itemName(a.get('shopping', 'a')), 'Pasta');
+  a.write('delete', 'products', 'b'); a.write('delete', 'lots', 'lb'); assert.equal(F.rule(p('a')).min, 10); assert.equal(R.level(p('a')), 3);
+});

@@ -2,15 +2,18 @@
 import { get, all, write } from "./datos.js";
 import { available } from "./inventario.js";
 import { catName } from "./catalogo.js";
+import { familyOf, rule } from "./familias.js";
 import { shown, uid, r2, today } from "./util.js";
 
 export const inList = pid => all("shopping").find(s => s.product === pid);
-export function want(pid, units = 1) {
+export function want(pid, units = 1, any = false) {
   const s = inList(pid);
   if (s) return s.units >= units && !s.cart ? null : write("update", "shopping", s.id, { units: Math.max(s.units, units), cart: false });
-  return write("set", "shopping", pid, { product: pid, name: "", units, cart: false });
+  return write("set", "shopping", pid, { product: pid, name: "", units, cart: false, ...(any ? { any } : {}) });
 }
-export const itemName = s => s.product ? shown(get("products", s.product)?.name || "Producto borrado") : s.name;
+/* «any»: lo pidió el mínimo del grupo, así que vale cualquier marca; product es la de la última vez */
+export const anyOf = s => s.any && familyOf(get("products", s.product)) || null;
+export const itemName = s => anyOf(s) ? anyOf(s).name : s.product ? shown(get("products", s.product)?.name || "Producto borrado") : s.name;
 /* lo que falta para un conjunto de comidas */
 export function missing(meals) {
   const need = {};
@@ -47,7 +50,7 @@ export function breakdown(month, by) {
   for (const p of purchases().filter(p => p.date.startsWith(month))) {
     if (by === "store") { add(p.store || "Sin tienda", totalOf(p)); continue; }
     let sum = 0;
-    for (const i of lines(p)) if (i.price) { sum += i.price; const x = get("products", i.product); add(by === "reserve" ? x?.min || x?.target ? "Con reserva" : "Sin reserva" : catName(get("products", i.product)?.category) || "Otros", i.price); }
+    for (const i of lines(p)) if (i.price) { sum += i.price; const x = get("products", i.product); add(by === "reserve" ? x && (rule(x).min || rule(x).target) ? "Con reserva" : "Sin reserva" : catName(get("products", i.product)?.category) || "Otros", i.price); }
     add("Sin detallar", totalOf(p) - sum);
   }
   return Object.entries(out).sort((a, b) => b[1] - a[1]);

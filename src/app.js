@@ -4,13 +4,13 @@ import * as sesion from "./sesion.js";
 import { get, all, write, ready, backup, checkBackup, restore, addPhoto, failed } from "./datos.js";
 import { $, h, uid, num, many, unid, digits, shown, today, plus, plusM, mem, csv, byName, r2 } from "./util.js";
 import { lots, stock, take, useOne, available, openPack, warn, put, move, setAside, rotate, correct, discard, removeProduct, undo, expired, placeName, movements } from "./inventario.js";
-import { gap, suggested, refill, short, alerts, hide, ALERTS } from "./reservas.js";
-import { inList, want, itemName, missing, record, itemsOf } from "./compras.js";
+import { gap, suggested, refill, short, alerts, hide, ALERTS, heads, usual, title } from "./reservas.js";
+import { inList, want, itemName, anyOf, missing, record, itemsOf } from "./compras.js";
 import { cfg, KIND, kindOf, contentOf, catName, amount } from "./catalogo.js";
 import { V, TABS, ui } from "./vistas.js";
 import { nav, cur, val, n, money, open, back, closeAll, show, reset, live, fields, hungry, search as feeding, pickList, preview, outUnits, suggestions, whenPlaced } from "./hojas.js";
 import { ic } from "./iconos.js";
-import { families, proposals, refuse, fits, key } from "./familias.js";
+import { families, familyOf, proposals, refuse, fits, key, rule, ruled, setRule, team } from "./familias.js";
 import * as cam from "./lectores.js";
 import { readTable } from "./tabla.js";
 
@@ -64,7 +64,7 @@ function save(filename, data, done) {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast(done);
 }
 /* se dice al momento si el gasto ha dejado la reserva por debajo */
-const low = id => { const p = { ...get("products", id), id }; return short(p) ? `. Reserva por debajo del mínimo: repón ${num(gap(p))}` : ""; };
+const low = id => { const p = { ...get("products", id), id }; return short(p) ? `. ${familyOf(p) ? `${title(id)}, por debajo del mínimo entre todas las marcas` : "Reserva por debajo del mínimo"}: repón ${num(gap(p))}` : ""; };
 const LEFT = "Lo que queda está apartado para emergencias. Para gastarlo, elige su lote en la ficha.";
 const buy = meals => { const L = missing(meals).filter(x => !inList(x.pid)); L.forEach(x => want(x.pid, x.units)); toast(many(L.length, "producto", "productos") + " en la lista"); };
 const poke = (id, v) => { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); };
@@ -86,9 +86,9 @@ const A = {
   calMonth: d => { ui.calMonth = plusM(ui.calMonth + "-01", +d.d).slice(0, 7); draw(); },
   calDay: d => { ui.day = d.id; draw(); },
   /* una propuesta pasa a la lista cuando se toca; al marcarla va al carro */
-  takeSug: d => { const g = refill({ ...get("products", d.id), id: d.id }); if (g) write("set", "shopping", d.id, { product: d.id, name: "", units: g.units + (d.cart ? 0 : 1), cart: !!d.cart }); },
-  noSug: d => toast(`${name(d.id)}: no se propone en ${many(cfg().remind, "día", "días")}`, hide("compra-" + d.id)),
-  buyEnding: () => { const w = alerts(true).find(x => x.id === "agotar"); w?.ids.forEach(i => want(i, gap({ ...get("products", i), id: i }))); if (w) toast(many(w.ids.length, "producto", "productos") + " en la lista"); },
+  takeSug: d => { const g = refill({ ...get("products", d.id), id: d.id }); if (g) write("set", "shopping", d.id, { product: d.id, name: "", units: g.units + (d.cart ? 0 : 1), cart: !!d.cart, ...(familyOf(get("products", d.id)) ? { any: true } : {}) }); },
+  noSug: d => toast(`${title(d.id)}: no se propone en ${many(cfg().remind, "día", "días")}`, hide("compra-" + team({ ...get("products", d.id), id: d.id })[0].id)),
+  buyEnding: () => { const w = alerts(true).find(x => x.id === "agotar"); w?.ids.forEach(i => { const p = usual({ ...get("products", i), id: i }); want(p.id, gap(p), !!familyOf(p)); }); if (w) toast(many(w.ids.length, "producto", "productos") + " en la lista"); },
   seen: d => { const w = alerts(true).find(x => x.id === d.id); if (w) toast(`Visto: ${ALERTS[d.id][0].toLowerCase()}`, hide(d.id, w.ids)); },
   unhide: d => { hide(d.id, [], 0); },
   allAlerts: () => { cur().a.all = true; show(); },
@@ -122,10 +122,12 @@ const A = {
   less: d => { const s = get("shopping", d.id); if (s.units > 1) write("update", "shopping", d.id, { units: s.units - 1 }); else { write("delete", "shopping", d.id); toast("Fuera de la lista", () => { write("set", "shopping", d.id, s); }); } },
   /* deslizar una fila de la lista: primero al carro y, desde el carro, a casa */
   pick: d => { const s = get("shopping", d.id); if (!s) return; write("update", "shopping", d.id, { cart: true }); toast(`${itemName(s)}, en el carro`, () => { if (get("shopping", d.id)) write("update", "shopping", d.id, { cart: false }); }); },
-  pickSug: d => { A.takeSug({ id: d.id, cart: "1" }); toast(`${name(d.id)}, en el carro`, () => { write("delete", "shopping", d.id); }); },
+  pickSug: d => { A.takeSug({ id: d.id, cart: "1" }); toast(`${title(d.id)}, en el carro`, () => { write("delete", "shopping", d.id); }); },
   arrive: d => {
-    const s = get("shopping", d.id); if (!s) return; const { id: _, ...o } = s, p = get("products", s.product), say = itemName(s);
-    const back_ = p ? put(s.product, s.units, null, p.place) : null, unbuy = record([{ product: p ? s.product : null, name: say, units: s.units, price: null }], { join: true });
+    const s = get("shopping", d.id); if (!s) return; if (anyOf(s) && !d.as) return open("brand", { id: d.id });
+    if (d.as) back();
+    const { id: _, ...o } = s, pid = d.as || s.product, p = get("products", pid), say = d.as ? name(pid) : itemName(s);
+    const back_ = p ? put(pid, s.units, null, p.place) : null, unbuy = record([{ product: p ? pid : null, name: say, units: s.units, price: null }], { join: true });
     write("delete", "shopping", d.id);
     toast(p ? `${say}: ${s.units === 1 ? "1 unidad" : num(s.units) + " unidades"} en el almacén, sin fecha` : `${say}, comprado`, () => { if (back_ && back_() === false) return false; unbuy(); write("set", "shopping", d.id, o); });
   },
@@ -189,7 +191,7 @@ const A = {
   sendLink: async d => { const data = { title: "Mi despensa", text: "Entra en la despensa de casa", url: d.link }; if (navigator.share) try { return await navigator.share(data); } catch (e) { if (e.name === "AbortError") return; } await navigator.clipboard.writeText(d.link); toast("Enlace copiado"); },
   csv: () => {
     const R = [["Producto", "Grupo", "Marca", "Categoría", "Contenido", "Sitio", "Mínimo", "Objetivo", "Códigos", "Unidades", "Fecha", "Tipo de fecha", "Entrada", "Abierto", "Número de lote"]];
-    [...all("products")].sort(byName).forEach(p => { const L = lots(p.id); (L.length ? L : [{ units: 0, place: p.place }]).forEach(l => R.push([shown(p.name), p.tipo, p.brand, catName(p.category), contentOf(p) ? amount(contentOf(p).n, contentOf(p).base) : "", placeName(l.place), p.min || "", p.target || "", (p.codes || []).join(" "), num(l.units), l.exp, l.exp && KIND[kindOf({ ...l, product: p.id })], l.added, l.opened, l.batch])); });
+    [...all("products")].sort(byName).forEach(p => { const L = lots(p.id); (L.length ? L : [{ units: 0, place: p.place }]).forEach(l => R.push([shown(p.name), p.tipo, p.brand, catName(p.category), contentOf(p) ? amount(contentOf(p).n, contentOf(p).base) : "", placeName(l.place), rule(p).min || "", rule(p).target || "", (p.codes || []).join(" "), num(l.units), l.exp, l.exp && KIND[kindOf({ ...l, product: p.id })], l.added, l.opened, l.batch])); });
     save(`despensa-${today()}.csv`, csv(R), "Tabla descargada");
   },
   scanMode: d => { mode = d.id; mem.set("mode", mode); scanUI(); },
@@ -216,6 +218,9 @@ const F = {
     if (o.target && o.min && o.target < o.min) return toast("La cantidad objetivo no puede ser menor que el mínimo.");
     if (nutBad(o.nut)) return toast(nutBad(o.nut));
     const x = !a.id && a.code && o.codes.includes(a.code) && OFF.hint(a.code); if (x?.img) Object.assign(o, { photo: x.img, off: a.code });
+    /* si el mínimo que se veía era el del grupo, se guarda en el grupo y no en esta marca */
+    const was = a.id ? ruled(get("products", a.id).tipo) : ruled(o.tipo), all_ = was && ruled(o.tipo) === was;
+    if (was) { const now = rule({ tipo: was }), { min, target } = o, p = a.id ? get("products", a.id) : {}; o.min = p.min || null; o.target = p.target || null; if (all_ && (now.min !== min || now.target !== target)) setRule(was, { min, target }); }
     if (a.id) { write("update", "products", a.id, o); back(); toast("Cambios guardados"); }
     else { const id = uid(); write("set", "products", id, o); created(id); }
   },
@@ -250,8 +255,8 @@ const F = {
     const items = []; let k = 0;
     for (const s of all("shopping").filter(s => s.cart)) {
       if (!document.getElementById("st-u-" + s.id)) continue;
-      const units = n("st-u-" + s.id), real = !!get("products", s.product);
-      if (units) { items.push({ product: real ? s.product : null, name: itemName(s), units, price: money("st-p-" + s.id) }); if (real) { k++; put(s.product, units, val("st-d-" + s.id), val("st-l-" + s.id)); } }
+      const units = n("st-u-" + s.id), pid = val("st-b-" + s.id) || s.product, real = !!get("products", pid);
+      if (units) { items.push({ product: real ? pid : null, name: real ? name(pid) : itemName(s), units, price: money("st-p-" + s.id) }); if (real) { k++; put(pid, units, val("st-d-" + s.id), val("st-l-" + s.id)); } }
       write("delete", "shopping", s.id);
     }
     if (items.length) record(items, { store: val("st-store"), total: money("st-total") });
@@ -264,9 +269,12 @@ const F = {
     toast(yes.length ? `${many(yes.length, "grupo junto", "grupos juntos")}` : "Nada que juntar. Puedes cambiarlo en Ajustes", yes.length ? () => { ids.forEach(id => write("update", "products", id, { tipo: null })); } : null);
   },
   familyForm() {
-    const a = cur().a, t = val("ff-name"), P = a.ids.filter(id => get("products", id)), was = a.id ? families().get(a.id).members.map(p => p.id) : []; if (!t) return toast("Escribe un nombre para el grupo.");
+    const a = cur().a, t = val("ff-name"), P = a.ids.filter(id => get("products", id)), was = a.id ? families().get(a.id).members.map(p => p.id) : [], min = n("ff-min") || null, target = n("ff-target") || null, old = a.id ? rule({ tipo: a.id }) : { min: null, target: null }; if (!t) return toast("Escribe un nombre para el grupo.");
+    if (min && target && target < min) return toast("El objetivo no puede ser menor que el mínimo.");
     if (P.length < 2) return toast("Un grupo necesita dos productos o más.");
     was.filter(id => !P.includes(id)).forEach(id => write("update", "products", id, { tipo: null })); P.filter(id => get("products", id).tipo !== t).forEach(id => write("update", "products", id, { tipo: t }));
+    /* se apunta también al renombrar o al cambiar de productos, para que el mínimo no varíe solo */
+    if (min !== old.min || target !== old.target || a.id && (min || target) && (key(t) !== a.id || was.join() !== P.join())) setRule(key(t), { min, target });
     nav.stack.pop(); if (cur()?.n === "family") cur().a.id = key(t); show(); toast("Grupo guardado");
   },
   purchase() { write("update", "purchases", cur().a.id, { store: val("pu-store"), date: val("pu-date") || today(), total: money("pu-total") }); back(); toast("Cambios guardados"); },
@@ -280,15 +288,15 @@ const F = {
     write("merge", "settings", "reserva", o); back(); toast("Ajustes guardados");
   },
   reserves() {
-    const W = [];
-    for (const p of all("products")) {
+    const W = [], put = (p, o) => p.family ? setRule(p.family.key, o) : write("update", "products", p.id, o);
+    for (const p of heads()) {
       const m = document.getElementById("rs-m-" + p.id); if (!m) continue;
       const min = n("rs-m-" + p.id) || null, target = n("rs-t-" + p.id) || null;
-      if (min && target && target < min) { m.closest("details").open = true; m.focus(); return toast(`El objetivo de ${name(p.id)} no puede ser menor que su mínimo.`); }
-      if ((p.min || null) !== min || (p.target || null) !== target) W.push([p.id, { min, target }, { min: p.min || null, target: p.target || null }]);
+      if (min && target && target < min) { m.closest("details").open = true; m.focus(); return toast(`El objetivo de ${title(p.id)} no puede ser menor que su mínimo.`); }
+      if ((p.min || null) !== min || (p.target || null) !== target) W.push([p, { min, target }, { min: p.min || null, target: p.target || null }]);
     }
-    W.forEach(([id, o]) => write("update", "products", id, o)); back();
-    toast(W.length ? many(W.length, "reserva guardada", "reservas guardadas") : "No había cambios", W.length ? () => { W.forEach(([id, , o]) => write("update", "products", id, o)); } : null);
+    W.forEach(([p, o]) => put(p, o)); back();
+    toast(W.length ? many(W.length, "reserva guardada", "reservas guardadas") : "No había cambios", W.length ? () => { W.forEach(([p, , o]) => put(p, o)); } : null);
   },
   fill() {
     const back_ = [], set = (c, id, o) => { const old = get(c, id), prev = Object.fromEntries(Object.keys(o).map(k => [k, old[k] ?? null])); if (Object.keys(o).every(k => (old[k] || "") === (o[k] || ""))) return; back_.push(() => write("update", c, id, prev)); write("update", c, id, o); };
@@ -400,5 +408,5 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { if 
 addEventListener("error", e => { if (e.target.tagName === "IMG" && failed(e.target.src)) { paint(); if (cur() && !live()) e.target.remove(); } }, true);
 if (V[location.hash.slice(1)]) ui.tab = location.hash.slice(1);
 /* lo que se escribe en la pestaña Existencias, para leer la hoja a simple vista */
-const listing = () => [...all("products")].sort(byName).map(p => { const L = lots(p.id), next = L.map(l => l.exp).filter(Boolean).sort()[0]; return [shown(p.name), p.brand, catName(p.category), stock(p.id), p.min || "", next || "", [...new Set((L.length ? L : [p]).map(l => placeName(l.place)))].join(", ")]; });
+const listing = () => [...all("products")].sort(byName).map(p => { const L = lots(p.id), next = L.map(l => l.exp).filter(Boolean).sort()[0]; return [shown(p.name), p.brand, catName(p.category), stock(p.id), rule(p).min || "", next || "", [...new Set((L.length ? L : [p]).map(l => placeName(l.place)))].join(", ")]; });
 sesion.start({ paint, toast, listing });
