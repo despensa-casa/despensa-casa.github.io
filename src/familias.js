@@ -103,3 +103,30 @@ export const refuse = (no, yes) => { const out = new Set(yes.map(sign)); mem.set
 export const shelfOf = p => (familyOf(p)?.members.find(x => x.category) || p).category;
 /** «2 marcas», o lo que toque si no todas tienen marca distinta. */
 export const kinds = f => { const n = f.members.length, b = new Set(f.members.map(p => key(p.brand)).filter(Boolean)).size; return b === n ? `${n} marcas` : `${n} productos`; };
+
+/* ---------- ¿ya lo tengo? ---------- */
+const VAGUE = new Set('bio organic classic original feine feiner fein extra natur premium mini pack und mit ohne aus von der die das con sin para los las del grande pequena pequeno lata bote botella bolsa paquete dose glas'.split(' '));
+const bits = s => key(s).replace(/ß/g, 'ss').split(/[^\p{L}\p{N}%]+/u).filter(w => w.length > 2 && !VAGUE.has(w) && !/^\d+(g|gr|kg|ml|l)?$/.test(w)).map(one);
+/* el envase habla alemán y la lista está en español: las palabras que más se repiten, a una sola */
+const SAME = [['salz', /^(sal|jodsalz|speisesalz)$/], ['oliven', /^aceitun/], ['seife', /^(ja[bv]on|cremeseife)/], ['milch', /^(leche|h-milch|vollmilch)$/], ['tomaten', /^(tomate|tomaten)$/], ['huhn', /^(huhner|hahnchen|pollo)$/], ['lachs', /^(salmon|wildlachs)/], ['gurken', /^(pepinill|gurken)/], ['brot', /^pan$/], ['reiniger', /reinig|^limpia/], ['mundwasser', /^(enjuague|bucal)$/], ['zucker', /^azucar$/], ['linsen', /^lentejas?$/], ['bohnen', /^(alubias?|judias?|frijoles)$/], ['thunfisch', /^(atun|thunfisch)/], ['saft', /^(zumo|jugo)$/], ['kakao', /^cacao$/], ['schokolade', /^(chocolate|schoko)$/], ['honig', /^miel$/], ['essig', /^vinagre$/], ['reis', /^arroz$/], ['mehl', /^harina$/], ['kaffee', /^cafe$/], ['gewurz', /wurzmischung$|^gewurz|^condimento$/], ['mullbeutel', /^basura$/]];
+const one = w => SAME.find(([, r]) => r.test(w))?.[0] || w;
+/* escrito a mano: vale una letra de diferencia, o que una palabra empiece por la otra */
+function alike(a, b) {
+  if (a === b) return true; if (Math.min(a.length, b.length) < 5) return false; if (a.startsWith(b) || b.startsWith(a)) return true; if (a[0] !== b[0] || Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, miss = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++miss > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } } return miss + (a.length - i) + (b.length - j) <= 1;
+}
+const HOUSE = /^(k[ -]?classic|k[ -]?bio|k-.*|kaufland)/, maker = b => { const k = key(b); return HOUSE.test(k) ? 'kaufland' : k.replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); };
+const brandSays = (x, p) => { const a = maker(x.brand), b = maker(p.brand); if (!a) return 0; const name = key(p.name); if (!b) return name.includes(key(x.brand)) ? 1 : 0; return a === b || a.split(' ').some(w => w.length > 3 && b.split(' ').includes(w)) || name.includes(key(x.brand)) ? 1 : -1; };
+const inBase = p => p.content > 0 ? { g: [1, 'g'], kg: [1000, 'g'], ml: [1, 'ml'], l: [1000, 'ml'], ud: [1, 'ud'] }[p.measure]?.map((v, i) => i ? v : v * p.content) : null;
+/** Lo que ya hay parecido a un producto recién escaneado: { same } puede ser el mismo; { kin } es lo mismo de otra marca o tamaño. */
+export function similar(x) {
+  const type = guess(x), own = bits(x.brand), W = bits(x.name).filter(w => !own.includes(w)), size = inBase(x), same = [], kin = [];
+  for (const p of all("products")) {
+    const t = guess(p), B = bits(p.brand), V = bits(p.name).filter(w => !B.includes(w) && !own.includes(w)), hit = W.filter(w => V.some(v => alike(w, v))).length, near = hit / Math.max(1, Math.min(W.length, V.length)), strong = W.some(w => w.length > 3 && V.some(v => alike(w, v)));
+    const twin = type && t === type; const b = brandSays(x, p);
+    if (!twin && (!strong || near < (b > 0 ? .5 : .6) || type && t && b < 1)) continue;
+    const s = inBase(p), other = size && s && (size[1] !== s[1] || Math.abs(size[0] - s[0]) > size[0] * .03), loose = !twin && b < 1 && hit / Math.max(W.length, V.length) < .5;
+    (b < 0 || other || loose ? kin : same).push({ p, score: near + (twin ? .5 : 0) + b * .5 + (size && s && !other ? .2 : 0) });
+  }
+  const best = L => L.sort((a, b) => b.score - a.score).slice(0, 4).map(o => o.p); return { same: best(same), kin: best(kin) };
+}

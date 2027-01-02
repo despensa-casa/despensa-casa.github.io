@@ -127,3 +127,12 @@ test('empezar de cero deja categorías, sitios y platos', async () => {
   undo(); const sort = s => Object.fromEntries(Object.entries(JSON.parse(s)).map(([c, o]) => [c, Object.fromEntries(Object.entries(o).sort())])); assert.deepEqual(sort(JSON.stringify(D.backup().data)), sort(was));
   a = make(); D.wipe('existencias'); assert.equal(a.get('products', 'p').min, 2); assert.equal(a.view.lots.size, 0); assert.equal(a.view.shopping.size, 1); assert.equal(a.view.purchases.size, 1); assert.equal(a.view.movements.size, 0);
 });
+test('al escanear algo nuevo dice si ya hay algo parecido', async () => {
+  const F = await import('../src/familias.js'), a = new Almacen({ hoja: new FakeSheet(), user: { name: 'x', email: 'x' } }); D.use(a, () => { });
+  const P = (id, name, brand, content, measure = 'g', codes = []) => a.write('set', 'products', id, { name, brand, content, measure, codes }), look = (name, brand, content, measure = 'g') => { const r = F.similar({ name, brand, content, measure }); return [r.same.map(p => p.id).join(), r.kin.map(p => p.id).join()]; };
+  P('las', 'Lasagnes laminas', 'Marca A', 500); P('ace', 'Aceitunas negras', 'Marca B', 300); P('esp', 'Espagueti', '', 500); P('nad', 'Detergente', 'Marca C', 1, 'l');
+  assert.deepEqual(look('Lasagne Platten', 'Marca A', 500), ['las', '']); assert.deepEqual(look('Lasagne Platten', 'Otra', 500), ['', 'las']); assert.deepEqual(look('Lasagne Platten', 'Marca A', 1, 'kg'), ['', 'las']);
+  assert.deepEqual(look('Oliven schwarz', 'Marca B', 300), ['ace', '']); assert.deepEqual(look('Spaghetti', 'Otra', 500), ['esp', '']);
+  P('beb', 'Hafer Drink', 'Marca D', 1, 'l'); assert.deepEqual(look('Haferflocken', 'Marca D', 500)[0], '');
+  assert.deepEqual(look('Erdnussbutter', 'Marca A', 350), ['', '']); assert.deepEqual(look('قهوة', '', null), ['', '']);
+});

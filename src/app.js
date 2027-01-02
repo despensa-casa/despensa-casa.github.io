@@ -135,10 +135,13 @@ const A = {
   picked: d => {
     const e = cur(), p = get("products", d.id);
     if (e.a.why === "shop") { want(d.id); back(); toast(`${name(d.id)}, en la lista`); }
-    if (e.a.why === "code") { write("update", "products", d.id, { codes: [...new Set([...(p.codes || []), e.a.code])] }); nav.stack.pop(); known(d.id); fill(d.id).catch(() => { }); }
+    if (e.a.why === "code") A.isThis({ id: d.id, code: e.a.code });
     if (e.a.why === "fam") { nav.stack.pop(); const L = cur().a.ids; if (!L.includes(d.id)) L.push(d.id); show(); }
     if (e.a.why === "ing") { nav.stack.pop(); const L = cur().a.ing, i = L.find(x => x.product === d.id); i ? i.units++ : L.push({ product: d.id, units: 1 }); show(); }
   },
+  isThis: d => { const p = get("products", d.id); if (!p) return show(); write("update", "products", d.id, { codes: [...new Set([...(p.codes || []), d.code])] }); nav.stack.pop(); known(d.id); fill(d.id).catch(() => { });
+    /* un toque equivocado deja el producto como estaba, también lo que se haya rellenado */
+    if (mode === "meter") toast(`Código guardado en ${name(d.id)}`, () => { const { id, ...was } = p; write("set", "products", d.id, was); back(); toast("Código quitado"); }); },
   takeOff: d => { const x = OFF.hint(d.code); if (!x || cam.find(d.code, all("products")).length) return back(); const id = uid(); write("set", "products", id, { ...OFF.fields(x), ...(x.img ? { photo: x.img, off: d.code } : {}), tipo: fits(OFF.fields(x)) || null, codes: [d.code], place: null, min: null, notes: "" }); created(id); },
   fillOff: async d => { toast("Preguntando a Open Food Facts…"); try { toast(await fill(d.id) ? "Añadido lo que faltaba" : "Open Food Facts no tiene nada nuevo de este producto."); } catch (e) { toast(e.message); } },
   feed: async () => {

@@ -205,3 +205,5 @@ a.btn{text-decoration:none}
 .legal{max-width:640px;margin:auto;padding:24px 18px;overflow-y:auto;height:100%}.legal p{margin-top:14px}
 @media(min-width:1000px){#sync:not(:empty){margin:0 34px 6px}}
 .tabla-foto{display:block;width:100%;max-height:42vh;object-fit:contain;border-radius:14px;background:#fff;margin:4px 0 12px}
+
+.parecidos .fila{text-align:left}.parecidos .fila:last-child{border:0}.parecidos .t{overflow-wrap:anywhere}.parecidos .es{color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:8px 14px;font-size:14px}
