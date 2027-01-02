@@ -1,11 +1,11 @@
 /* Una despensa: paredes claras, baldas de madera y envases. En lo demás el color solo informa del estado (g bien, y cerca, o reponer, r crítico, n sin dato). */
 @font-face{font-family:Baloo;src:url(assets/baloo2.woff2) format("woff2");font-weight:400 800;font-display:swap}
 :root{color-scheme:light dark;
---bg:light-dark(#dff3f0,#0f2224);--card:light-dark(#fff,#19312f);--ink:light-dark(#173b3f,#e8f5f2);--mut:light-dark(#466467,#9dbab8);
---line:light-dark(#c9e2de,#2a4644);--track:light-dark(#cde7e2,#254240);--btn:light-dark(#0f7a72,#6fd3c6);--onbtn:light-dark(#fff,#0f2224);--edge:light-dark(#86b3ae,#4d7470);
---papel:light-dark(#f8fefd,#dbe9e6);--borde:light-dark(#7fb5b0,#5e8f8a);--tapa:#ff8a5c;--metal:light-dark(#dbe4e6,#aebfc0);--marca:light-dark(#173b3f,#e8f5f2);--madera:#d9a679;--canto:#b98352;
---g:light-dark(#1b9a59,#35b873);--y:light-dark(#e2ac0c,#e8b931);--o:light-dark(#ea7327,#f08544);--r:light-dark(#cf3434,#ec5c5c);--n:light-dark(#9aa7b4,#6d7d8d);--k:light-dark(#33475c,#a9bacb);
---tg:light-dark(#0f6e3e,#5fd197);--ty:light-dark(#7a5a00,#eec95a);--to:light-dark(#a5470b,#f79a62);--tr:light-dark(#b32424,#ff8a8a)}
+--bg:light-dark(#d3dcd3,#0f2224);--card:light-dark(#e9ede4,#19312f);--ink:light-dark(#26403f,#e8f5f2);--mut:light-dark(#425a57,#9dbab8);
+--line:light-dark(#c0ccc1,#2a4644);--track:light-dark(#c1d0c6,#254240);--btn:light-dark(#2f6f68,#6fd3c6);--onbtn:light-dark(#f4f6ef,#0f2224);--edge:light-dark(#84a39b,#4d7470);
+--papel:light-dark(#f1f3ea,#dbe9e6);--borde:light-dark(#7da39b,#5e8f8a);--tapa:#ff8a5c;--metal:light-dark(#ccd5d2,#aebfc0);--marca:light-dark(#26403f,#e8f5f2);--madera:#d9a679;--canto:#b98352;
+--g:light-dark(#3d9565,#35b873);--y:light-dark(#d3a52b,#e8b931);--o:light-dark(#d9793c,#f08544);--r:light-dark(#c24a43,#ec5c5c);--n:light-dark(#9aa7b4,#6d7d8d);--k:light-dark(#33475c,#a9bacb);
+--tg:light-dark(#1d5f3c,#5fd197);--ty:light-dark(#6b4e06,#eec95a);--to:light-dark(#8c3d0d,#f79a62);--tr:light-dark(#9f2626,#ff8a8a)}
 :root[data-theme=light]{color-scheme:only light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html,body{height:100%}
@@ -207,3 +207,9 @@ a.btn{text-decoration:none}
 .tabla-foto{display:block;width:100%;max-height:42vh;object-fit:contain;border-radius:14px;background:#fff;margin:4px 0 12px}
 
 .parecidos .fila{text-align:left}.parecidos .fila:last-child{border:0}.parecidos .t{overflow-wrap:anywhere}.parecidos .es{color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:8px 14px;font-size:14px}
+/* ---------- menú «Más» ---------- */
+.menu{display:grid;grid-template-columns:1fr 1fr;gap:10px}.menu button{display:flex;align-items:center;gap:9px;min-height:66px;padding:9px;border:1px solid var(--line);border-radius:18px;background:var(--card);font-size:15px;font-weight:600;line-height:1.15;hyphens:auto}
+.menu span{width:39px;height:39px;border-radius:13px;display:grid;place-items:center;flex:none;color:#22393a}.c1{background:#9fc9da}.c2{background:#c3b7dd}.c3{background:#e6ca84}.c4{background:#a3cfa8}.c5{background:#e9ad93}.c6{background:#8cc5bb}.c7{background:#dfaac0}.c8{background:#bdc6c1}
+@media(min-width:900px){.menu{grid-template-columns:repeat(4,1fr)}}
+a.fila{color:inherit;text-decoration:none}#sheetbody .ico[class*=" c"]{color:#22393a}#sheetbody .c1{background:#9fc9da}#sheetbody .c4{background:#a3cfa8}#sheetbody .c5{background:#e9ad93}#sheetbody .c6{background:#8cc5bb}#sheetbody .c8{background:#bdc6c1}
+main .menu+h2{padding-top:26px}main h2:has(+.menu){font-size:18px;font-weight:660;color:var(--ink);padding-bottom:10px}

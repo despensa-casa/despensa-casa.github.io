@@ -9,7 +9,7 @@ import { ic, iconOf } from "./iconos.js";
 import { envase } from "./envases.js";
 import { familyOf, siblings, gather, kinds, rule, shelfOf, proposals, refused } from "./familias.js";
 
-export const TABS = { inicio: "Inicio", despensa: "Productos", compra: "Compra", comidas: "Comidas", reserva: "Reserva" };
+export const TABS = { inicio: "Inicio", despensa: "Productos", compra: "Compra", comidas: "Comidas", menu: "Más" };
 export const SLOTS = ["Almuerzo", "Cena"];
 export const ui = { tab: "inicio", view: mem.get("view", "todo"), filter: mem.get("filter", "casa"), where: "", home: mem.get("home", "baldas"), q: "", buy: "lista", group: mem.get("group", "tipo"), cal: false, day: "", calMonth: today().slice(0, 7), month: today().slice(0, 7), week: monday(today()) };
 
@@ -49,7 +49,11 @@ export function moveRow(m, act = "") {
 const when = at => { const d = new Date(at), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, n = left(k); return (n === 0 ? "" : n === -1 ? "Ayer " : local(k, { day: "numeric", month: "short" }) + " ") + d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }); };
 const headline = (t, sub, acts = "") => `<div class="head"><div><h1>${h(t)}</h1>${sub ? `<p>${sub}</p>` : ""}</div>${acts}</div>`;
 const bell = () => { const n = alerts().length; return `<button class="icon solo-movil campana" data-a="open" data-n="alerts" aria-label="Avisos: ${n}">${ic("campana")}${n ? `<em>${n}</em>` : ""}</button>`; };
-const gear = `<button class="icon solo-movil" data-a="open" data-n="settings" aria-label="Ajustes">${ic("ajustes")}</button>`;
+/* menú «Más»: [título, [icono, nombre, color, qué abre]] */
+const sheet = (n, c) => `data-a="open" data-n="${n}"${c ? ` data-c="${c}"` : ""}`;
+const MENU = [["Tu despensa", [["reserva", "Reserva", 6, 'data-a="tab" data-id="reserva"'], ["estante", "Sitios", 1, sheet("groups", "places")], ["cuadros", "Categorías", 5, sheet("groups", "categories")], ["historial", "Historial", 2, sheet("history")]]],
+  ["Poner al día", [["juntar", "Juntar marcas", 3, sheet("families")], ["ok", "Completar fichas", 4, sheet("fill")], ["fruta", "Buscar nutrición", 7, sheet("nutrition")], ["meta", "Mínimos y objetivos", 6, sheet("reserves")]]],
+  ["Ajustes", [["campana", "Avisos", 8, sheet("config")], ["ajustes", "Configuración", 8, sheet("settings")]]]];
 
 /* ---------- baldas ---------- */
 function shelfLine(p) {
@@ -91,9 +95,10 @@ function reserva() {
 
 /* ---------- secciones ---------- */
 export const V = {
-  reserva: { top: () => headline("Reserva", "", bell() + gear), main: reserva },
+  menu: { top: () => headline("Más", "", bell()), main: () => MENU.map(([t, L]) => `<h2>${t}</h2><div class="menu">${L.map(([i, n, c, to]) => `<button ${to}><span class="c${c}">${ic(i)}</span>${n}</button>`).join("")}</div>`).join("") },
+  reserva: { top: () => `<div class="head"><button class="icon" data-a="tab" data-id="menu" aria-label="Volver a Más">${ic("izq")}</button><div><h1>Reserva</h1></div>${bell()}</div>`, main: reserva },
   inicio: {
-    top: () => headline("Mi despensa", h(cap(local(today(), { weekday: "long", day: "numeric", month: "long" }))), `<div class="acts"><button class="btn plain" data-a="searchAll">${ic("buscar")}Buscar</button><button class="btn plain" data-a="scan" data-mode="sacar">${ic("menos")}Gastar</button><button class="btn plain" data-a="scan" data-mode="meter">${ic("mas")}Meter</button></div>` + `<button class="icon solo-movil" data-a="searchAll" aria-label="Buscar">${ic("buscar")}</button>` + bell() + gear),
+    top: () => headline("Mi despensa", h(cap(local(today(), { weekday: "long", day: "numeric", month: "long" }))), `<div class="acts"><button class="btn plain" data-a="searchAll">${ic("buscar")}Buscar</button><button class="btn plain" data-a="scan" data-mode="sacar">${ic("menos")}Gastar</button><button class="btn plain" data-a="scan" data-mode="meter">${ic("mas")}Meter</button></div>` + `<button class="icon solo-movil" data-a="searchAll" aria-label="Buscar">${ic("buscar")}</button>` + bell()),
     main() {
       const P = all("products"), home = P.filter(p => stock(p.id)), L = home.flatMap(p => lots(p.id)), units = L.reduce((s, l) => s + l.units, 0);
       if (!P.length) return `<section class="card nada"><h2>La despensa está vacía</h2><p>Toca «Escanear» y pasa el primer producto por la cámara. Si ya tienes una copia de tus datos, cárgala.</p><label class="btn top">Cargar una copia<input type="file" id="restore"></label><button class="btn plain" data-a="open" data-n="prodForm">Crear un producto a mano</button></section>`;
@@ -117,7 +122,7 @@ export const V = {
   despensa: {
     top() {
       const place = ui.view === "sitios" && ui.where && !ui.q;
-      return `<div class="head">${place ? `<button class="icon" data-a="place" data-id="${h(get("places", ui.where)?.parent || "")}" aria-label="Volver">${ic("izq")}</button>` : ""}<div><h1>${h(place ? ui.where === "-" ? "Sin sitio" : get("places", ui.where)?.name || "Sitios" : "Productos")}</h1></div><button class="icon" data-a="open" data-n="prodForm" aria-label="Producto nuevo">${ic("mas")}</button>${gear}</div>
+      return `<div class="head">${place ? `<button class="icon" data-a="place" data-id="${h(get("places", ui.where)?.parent || "")}" aria-label="Volver">${ic("izq")}</button>` : ""}<div><h1>${h(place ? ui.where === "-" ? "Sin sitio" : get("places", ui.where)?.name || "Sitios" : "Productos")}</h1></div><button class="icon" data-a="open" data-n="prodForm" aria-label="Producto nuevo">${ic("mas")}</button></div>
 <div class="busca">${ic("buscar")}<input id="q" type="search" placeholder="Buscar producto o código" aria-label="Buscar producto" autocomplete="off" value="${h(ui.q)}"></div>`;
     },
     main() {
@@ -149,11 +154,11 @@ export const V = {
     }
   },
   compra: {
-    top: () => headline("Compra", "", `<button class="icon" data-a="open" data-n="pick" data-why="shop" aria-label="Añadir a la lista">${ic("mas")}</button>${gear}`),
+    top: () => headline("Compra", "", `<button class="icon" data-a="open" data-n="pick" data-why="shop" aria-label="Añadir a la lista">${ic("mas")}</button>`),
     main: () => `<div class="barra">${seg("buyTab", { lista: "Lista", compras: "Compras", gasto: "Gasto" }, ui.buy)}</div>` + { lista, compras, gasto }[ui.buy]()
   },
   comidas: {
-    top: () => headline("Comidas", "", `<button class="btn plain" data-a="open" data-n="dishes">Platos</button>${gear}`),
+    top: () => headline("Comidas", "", `<button class="btn plain" data-a="open" data-n="dishes">Platos</button>`),
     main() {
       const M = all("meals"), t = today(), week = ui.week, end = plus(week, 6), miss = missing(M.filter(m => !m.cooked && m.date >= t && m.date >= week && m.date <= end)).filter(x => !inList(x.pid));
       const same = week.slice(0, 7) === end.slice(0, 7);

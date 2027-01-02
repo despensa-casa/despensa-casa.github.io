@@ -37,13 +37,13 @@ function draw() {
   tabs(); put_($("#sync"), sesion.bar());
   /* no rehacer la cabecera mientras se escribe en el buscador */
   if (document.activeElement?.id !== "q") put_($("#top"), V[ui.tab].top());
-  $("#fab").hidden = false;
+  $("#fab").hidden = ui.tab === "menu"; /* ahí taparía una tarjeta */
   put_($("#main"), V[ui.tab].main());
   if (live()) show(true);
 }
 function tabs() {
   const buy = all("shopping").filter(s => !s.cart).length + (ready() ? suggested().length : 0), W = ready() ? alerts().length : 0;
-  put_($("#tabs"), `<p class="brand"><i></i>Almacén<br>familiar</p>` + Object.keys(TABS).map(k => `<button data-a="tab" data-id="${k}" ${k === ui.tab ? 'aria-current="page"' : ""}>${ic(k)}${TABS[k]}${k === "compra" && buy ? `<em>${buy}</em>` : ""}</button>`).join("") + `<button class="solo-ancho pie" data-a="open" data-n="alerts">${ic("campana")}Avisos${W ? `<em>${W}</em>` : ""}</button><button class="solo-ancho" data-a="open" data-n="history">${ic("historial")}Historial</button><button class="solo-ancho" data-a="open" data-n="settings">${ic("ajustes")}Ajustes</button>`);
+  put_($("#tabs"), `<p class="brand"><i></i>Almacén<br>familiar</p>` + Object.keys(TABS).map(k => `<button data-a="tab" data-id="${k}" ${k === ui.tab || k === "menu" && ui.tab === "reserva" ? 'aria-current="page"' : ""}>${ic(k)}${TABS[k]}${k === "compra" && buy ? `<em>${buy}</em>` : ""}</button>`).join("") + `<button class="solo-ancho pie" data-a="open" data-n="alerts">${ic("campana")}Avisos${W ? `<em>${W}</em>` : ""}</button><button class="solo-ancho" data-a="open" data-n="history">${ic("historial")}Historial</button>`);
 }
 function go(t) { if (!V[t]) return; document.activeElement?.blur(); if (ui.tab !== t) ui.q = ""; ui.tab = t; if (location.hash !== "#" + t) location.hash = t; draw(); $("#main").scrollTop = 0; }
 const top = () => { draw(); $("#main").scrollTop = 0; };
@@ -272,7 +272,7 @@ const F = {
   families() {
     const a = cur().a, skip = new Set(a.skip), G = proposals(), yes = G.filter(g => !skip.has(g.key)), ids = yes.flatMap(g => g.members.map(p => p.id));
     refuse(G.filter(g => skip.has(g.key)), yes); yes.forEach(g => g.members.forEach(p => write("update", "products", p.id, { tipo: g.name }))); a.skip = null; closeAll(); paint();
-    toast(yes.length ? `${many(yes.length, "grupo junto", "grupos juntos")}` : "Nada que juntar. Puedes cambiarlo en Ajustes", yes.length ? () => { ids.forEach(id => write("update", "products", id, { tipo: null })); } : null);
+    toast(yes.length ? `${many(yes.length, "grupo junto", "grupos juntos")}` : "Nada que juntar. Puedes cambiarlo en Más", yes.length ? () => { ids.forEach(id => write("update", "products", id, { tipo: null })); } : null);
   },
   familyForm() {
     const a = cur().a, t = val("ff-name"), P = a.ids.filter(id => get("products", id)), was = a.id ? families().get(a.id).members.map(p => p.id) : [], min = n("ff-min") || null, target = n("ff-target") || null, old = a.id ? rule({ tipo: a.id }) : { min: null, target: null }; if (!t) return toast("Escribe un nombre para el grupo.");
